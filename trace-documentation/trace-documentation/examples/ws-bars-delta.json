@@ -1,0 +1,38 @@
+{
+  "protocolVersion": 1,
+  "connectionId": "conn_demo_001",
+  "seq": 3,
+  "seriesKey": "ser_demo_1m",
+  "baseRevision": "drv_demo_0001",
+  "nextRevision": "drv_demo_0002",
+  "type": "bars.delta",
+  "payload": {
+    "upserts": [
+      {
+        "id": "bar_022",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:21:00Z"
+        },
+        "endAt": "2026-01-01T00:22:00Z",
+        "open": "102.00",
+        "high": "102.70",
+        "low": "101.90",
+        "close": "102.50",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "stream_aggregate",
+        "quality": {
+          "phase": "forming",
+          "observedCoverage": "partial",
+          "reconciliation": "pending",
+          "reasons": [
+            "OBSERVATION_BEGAN_AFTER_INTERVAL_START"
+          ]
+        }
+      }
+    ],
+    "removedBarIds": [],
+    "reason": "live"
+  }
+}

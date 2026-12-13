@@ -1,0 +1,13 @@
+sequenceDiagram
+    participant User
+    participant Service
+    participant Model
+    participant Engine
+    User->>Service: Ask about captured view
+    Service->>Model: Bound context and allowed tools
+    Model->>Service: Request evidence or evaluation
+    Service->>Engine: Validate and evaluate snapshot
+    Engine-->>Service: Facts, input IDs and quality
+    Service-->>Model: Bounded tool result
+    Model-->>Service: Answer with known fact references
+    Service-->>User: Verified fact display and optional interpretation

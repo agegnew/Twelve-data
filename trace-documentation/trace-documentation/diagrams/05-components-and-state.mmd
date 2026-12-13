@@ -1,0 +1,10 @@
+flowchart TD
+  I["User intention"] --> R["Workspace reducer"]
+  R --> P["Preview state"]
+  P --> V["Chart and controls"]
+  R --> Q["Snapshot or evaluation request"]
+  Q --> A["Validate identifiers and revision"]
+  A -->|Current context| C["Commit acknowledged result"]
+  A -->|Older context| O["Retain under original snapshot"]
+  C --> V
+  O --> V

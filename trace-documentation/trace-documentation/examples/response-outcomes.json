@@ -1,0 +1,71 @@
+{
+  "requestId": "req_outcomes_001",
+  "evaluationId": "eval_query_001",
+  "snapshotId": "snp_demo_001",
+  "engineVersion": "trace-engine-0.1.0",
+  "horizons": [
+    {
+      "bars": 5,
+      "matches": 1,
+      "observed": 0,
+      "higher": 0,
+      "lower": 0,
+      "unchanged": 0,
+      "insufficient": 1,
+      "unavailable": 0,
+      "medianReturnPct": null,
+      "meanReturnPct": null
+    },
+    {
+      "bars": 10,
+      "matches": 1,
+      "observed": 0,
+      "higher": 0,
+      "lower": 0,
+      "unchanged": 0,
+      "insufficient": 1,
+      "unavailable": 0,
+      "medianReturnPct": null,
+      "meanReturnPct": null
+    },
+    {
+      "bars": 20,
+      "matches": 1,
+      "observed": 0,
+      "higher": 0,
+      "lower": 0,
+      "unchanged": 0,
+      "insufficient": 1,
+      "unavailable": 0,
+      "medianReturnPct": null,
+      "meanReturnPct": null
+    }
+  ],
+  "endpoints": [
+    {
+      "evidenceId": "evd_cross_021",
+      "endpointBarId": "bar_021",
+      "returns": [
+        {
+          "bars": 5,
+          "status": "insufficient_data",
+          "toBarId": null,
+          "returnPct": null
+        },
+        {
+          "bars": 10,
+          "status": "insufficient_data",
+          "toBarId": null,
+          "returnPct": null
+        },
+        {
+          "bars": 20,
+          "status": "insufficient_data",
+          "toBarId": null,
+          "returnPct": null
+        }
+      ]
+    }
+  ],
+  "note": "Observed in the frozen snapshot after each match. Not a forecast."
+}

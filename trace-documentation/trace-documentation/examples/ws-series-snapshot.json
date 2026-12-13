@@ -1,0 +1,468 @@
+{
+  "protocolVersion": 1,
+  "connectionId": "conn_demo_001",
+  "seq": 2,
+  "seriesKey": "ser_demo_1m",
+  "baseRevision": null,
+  "nextRevision": "drv_demo_0001",
+  "type": "series.snapshot",
+  "payload": {
+    "series": {
+      "seriesKey": "ser_demo_1m",
+      "provider": "synthetic_fixture",
+      "symbol": "DEMO/USD",
+      "venue": null,
+      "assetType": "synthetic",
+      "currency": "USD",
+      "exchangeTimezone": "UTC",
+      "interval": "1min",
+      "sessionPolicy": "always_open",
+      "adjustment": "none",
+      "priceBasis": "synthetic_ohlc"
+    },
+    "bars": [
+      {
+        "id": "bar_001",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:00:00Z"
+        },
+        "endAt": "2026-01-01T00:01:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_002",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:01:00Z"
+        },
+        "endAt": "2026-01-01T00:02:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_003",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:02:00Z"
+        },
+        "endAt": "2026-01-01T00:03:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_004",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:03:00Z"
+        },
+        "endAt": "2026-01-01T00:04:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_005",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:04:00Z"
+        },
+        "endAt": "2026-01-01T00:05:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_006",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:05:00Z"
+        },
+        "endAt": "2026-01-01T00:06:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_007",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:06:00Z"
+        },
+        "endAt": "2026-01-01T00:07:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_008",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:07:00Z"
+        },
+        "endAt": "2026-01-01T00:08:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_009",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:08:00Z"
+        },
+        "endAt": "2026-01-01T00:09:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_010",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:09:00Z"
+        },
+        "endAt": "2026-01-01T00:10:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_011",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:10:00Z"
+        },
+        "endAt": "2026-01-01T00:11:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_012",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:11:00Z"
+        },
+        "endAt": "2026-01-01T00:12:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_013",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:12:00Z"
+        },
+        "endAt": "2026-01-01T00:13:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_014",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:13:00Z"
+        },
+        "endAt": "2026-01-01T00:14:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_015",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:14:00Z"
+        },
+        "endAt": "2026-01-01T00:15:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_016",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:15:00Z"
+        },
+        "endAt": "2026-01-01T00:16:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_017",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:16:00Z"
+        },
+        "endAt": "2026-01-01T00:17:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_018",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:17:00Z"
+        },
+        "endAt": "2026-01-01T00:18:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_019",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:18:00Z"
+        },
+        "endAt": "2026-01-01T00:19:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "99.00",
+        "close": "100.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_020",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:19:00Z"
+        },
+        "endAt": "2026-01-01T00:20:00Z",
+        "open": "100.00",
+        "high": "101.00",
+        "low": "98.00",
+        "close": "99.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      },
+      {
+        "id": "bar_021",
+        "time": {
+          "kind": "instant",
+          "timestamp": "2026-01-01T00:20:00Z"
+        },
+        "endAt": "2026-01-01T00:21:00Z",
+        "open": "99.00",
+        "high": "103.00",
+        "low": "98.00",
+        "close": "102.00",
+        "volume": null,
+        "volumeMeaning": "unavailable",
+        "origin": "provider_history",
+        "quality": {
+          "phase": "interval_ended",
+          "observedCoverage": "unknown",
+          "reconciliation": "provider_reconciled",
+          "reasons": []
+        }
+      }
+    ],
+    "reasons": []
+  }
+}

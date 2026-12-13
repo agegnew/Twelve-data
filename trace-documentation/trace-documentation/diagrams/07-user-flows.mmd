@@ -1,0 +1,9 @@
+flowchart TD
+  A["Choose condition and scope"] --> B["Evaluate captured data"]
+  B --> C{"Evidence state"}
+  C -->|Matches| D["Select result and inspect inputs"]
+  C -->|No matches| E["Edit rule or range"]
+  C -->|Insufficient| F["Load preceding history"]
+  E --> B
+  F --> B
+  D --> G["Test or compare"]

@@ -1,0 +1,11 @@
+{
+  "requestId": "req_ai_settings_001",
+  "settings": {
+    "provider": "anthropic",
+    "model": "example-model-id",
+    "keySource": "own",
+    "keyHint": "…wxyz",
+    "serverProviders": [],
+    "updatedAt": "2026-12-12T10:00:00.000Z"
+  }
+}

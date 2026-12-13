@@ -1,0 +1,46 @@
+{
+  "origin": "synthetic_fixture",
+  "description": "Independent illustrative expected values, not output from an implemented Trace engine.",
+  "closeDefinition": "First 19 closes 100.00; close20 99.00; close21 102.00.",
+  "query": {
+    "period": 20,
+    "previousClose": "99.00",
+    "previousSma": "99.95",
+    "currentClose": "102.00",
+    "currentSma": "100.05",
+    "crossesUp": true
+  },
+  "scenario": {
+    "anchor": "bar_021",
+    "assumedNextClose": "101.00",
+    "preceding19Sum": "1901.00",
+    "boundaryFraction": "1901/19",
+    "hypotheticalSma": "100.10",
+    "positionVsSma": "above",
+    "nextAboveSma": true,
+    "newUpwardCross": false
+  },
+  "hashes": {
+    "snapshotContent": "04e3f5e4e4f3492bfca61e9cb1a80bb68b08f213e3800ee194c781a8903a0c89",
+    "query": "d02a06d56f688e3f6c4608e368d7dc14f2de7237769fafae346834d081e6ecb2",
+    "nextClose": "d256d0616577639e735992b22fa24b5c1801bd633c0302766bb75a399df6477d"
+  },
+  "edgeCases": [
+    {
+      "case": "zero return denominator",
+      "expected": "unavailable"
+    },
+    {
+      "case": "no eligible observations in universal claim",
+      "expected": "insufficient_data"
+    },
+    {
+      "case": "assumed next close equals exact SMA boundary",
+      "expected": "at; nextAboveSma=no_match"
+    },
+    {
+      "case": "future bar ends after replay cutoff",
+      "expected": "excluded before evaluation"
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+stateDiagram-v2
+  [*] --> Pan
+  Pan --> Selecting: Select period
+  Selecting --> Selected: Finish range
+  Selecting --> Pan: Cancel or Escape
+  Selected --> Preview: Choose a test
+  Preview --> Selected: Cancel preview
+  Preview --> Pan: Apply with undo record
+  Selected --> Pan: Clear selection

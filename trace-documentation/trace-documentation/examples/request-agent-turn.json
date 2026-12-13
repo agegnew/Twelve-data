@@ -1,0 +1,6 @@
+{
+  "investigationId": "inv_demo_001",
+  "expectedViewRevision": 2,
+  "snapshotId": "snp_demo_001",
+  "message": "Explain the SMA20 upward crossing at the selected bar using its exact inputs."
+}

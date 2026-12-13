@@ -1,0 +1,15 @@
+**/node_modules
+**/dist
+**/*.sqlite*
+**/.vite
+.env
+.env.*
+deploy/trace.env
+data
+coverage
+test-results
+playwright-report
+.playwright-mcp
+trace-documentation
+.git
+*.log

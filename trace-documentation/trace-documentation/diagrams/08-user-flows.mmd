@@ -1,0 +1,12 @@
+sequenceDiagram
+  participant U as User
+  participant W as Workspace
+  participant S as Snapshot service
+  participant A as Agent tools
+  U->>W: Ask about selection
+  W->>S: Capture requested context
+  S-->>W: Acknowledged snapshot
+  S->>A: Bound snapshot and scope
+  U->>W: Change visible instrument
+  A-->>W: Answer for captured snapshot
+  W-->>U: Open analyzed view

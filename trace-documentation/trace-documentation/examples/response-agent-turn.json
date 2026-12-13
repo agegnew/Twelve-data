@@ -1,0 +1,104 @@
+{
+  "requestId": "req_agent_001",
+  "snapshotId": "snp_demo_001",
+  "viewRevision": 2,
+  "status": "answered",
+  "answer": "Synthetic example (no model was called; illustrates the response shape only). In this snapshot bar_021 is an upward SMA20 cross (evd_cross_021): the previous close 99.00 was at or below its SMA20 99.95, and the close 102.00 is above its SMA20 100.05.",
+  "evidenceIds": [
+    "evd_cross_021"
+  ],
+  "toolTrace": [
+    {
+      "tool": "evaluateRule",
+      "status": "succeeded",
+      "evidenceIds": [
+        "evd_cross_021"
+      ],
+      "input": {
+        "query": {
+          "kind": "sma_cross",
+          "period": 20,
+          "direction": "up"
+        },
+        "scope": {
+          "fromBarId": "bar_021",
+          "toBarId": "bar_021"
+        }
+      },
+      "summary": "SMA20 cross up: 1 match in 1 evaluated bars (complete).",
+      "evaluationId": "eval_query_001",
+      "query": {
+        "kind": "sma_cross",
+        "period": 20,
+        "direction": "up"
+      }
+    },
+    {
+      "tool": "readEvidence",
+      "status": "succeeded",
+      "evidenceIds": [
+        "evd_cross_021"
+      ],
+      "input": {
+        "evidenceId": "evd_cross_021"
+      },
+      "summary": "match at bar bar_021 (sma_cross_up_v1, 4 operands)."
+    }
+  ],
+  "needsOriginalView": false,
+  "turnId": "trn_00000000000000000001",
+  "provider": "gemini",
+  "model": "example-model-id",
+  "latencyMs": 2140,
+  "toolLatencyMs": [
+    4,
+    1
+  ],
+  "facts": [
+    {
+      "id": "lastCross.previousClose",
+      "label": "Close before the last upward SMA20 cross",
+      "value": "99.00",
+      "unit": "USD",
+      "barIds": [
+        "bar_020",
+        "bar_021"
+      ]
+    },
+    {
+      "id": "lastCross.previousSma",
+      "label": "SMA20 before the last upward cross",
+      "value": "99.95",
+      "unit": "USD",
+      "barIds": [
+        "bar_020",
+        "bar_021"
+      ]
+    },
+    {
+      "id": "lastCross.currentClose",
+      "label": "Close at the last upward SMA20 cross",
+      "value": "102.00",
+      "unit": "USD",
+      "barIds": [
+        "bar_020",
+        "bar_021"
+      ]
+    },
+    {
+      "id": "lastCross.currentSma",
+      "label": "SMA20 at the last upward cross",
+      "value": "100.05",
+      "unit": "USD",
+      "barIds": [
+        "bar_020",
+        "bar_021"
+      ]
+    }
+  ],
+  "numberCheck": {
+    "verified": 4,
+    "total": 4,
+    "unverified": []
+  }
+}

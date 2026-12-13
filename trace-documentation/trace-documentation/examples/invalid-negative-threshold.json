@@ -1,0 +1,15 @@
+{
+  "kind": "query",
+  "query": {
+    "kind": "return",
+    "intervals": 5,
+    "direction": "down",
+    "thresholdPct": "-3"
+  },
+  "scope": {
+    "fromBarId": "bar_021",
+    "toBarId": "bar_021"
+  },
+  "barPolicy": "ended_provider_reconciled",
+  "gapPolicy": "require_covered_window"
+}

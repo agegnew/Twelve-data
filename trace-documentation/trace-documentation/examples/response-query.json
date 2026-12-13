@@ -1,0 +1,75 @@
+{
+  "requestId": "req_query_001",
+  "evaluationId": "eval_query_001",
+  "snapshotId": "snp_demo_001",
+  "dataRevision": "drv_demo_0001",
+  "engineVersion": "trace-engine-fixture-v1",
+  "queryHash": "d02a06d56f688e3f6c4608e368d7dc14f2de7237769fafae346834d081e6ecb2",
+  "status": "complete",
+  "policy": {
+    "barPolicy": "ended_provider_reconciled",
+    "gapPolicy": "require_covered_window"
+  },
+  "evidence": [
+    {
+      "id": "evd_cross_021",
+      "snapshotId": "snp_demo_001",
+      "queryHash": "d02a06d56f688e3f6c4608e368d7dc14f2de7237769fafae346834d081e6ecb2",
+      "status": "match",
+      "inputBarIds": [
+        "bar_001",
+        "bar_002",
+        "bar_003",
+        "bar_004",
+        "bar_005",
+        "bar_006",
+        "bar_007",
+        "bar_008",
+        "bar_009",
+        "bar_010",
+        "bar_011",
+        "bar_012",
+        "bar_013",
+        "bar_014",
+        "bar_015",
+        "bar_016",
+        "bar_017",
+        "bar_018",
+        "bar_019",
+        "bar_020",
+        "bar_021"
+      ],
+      "operands": [
+        {
+          "name": "previousClose",
+          "value": "99.00",
+          "unit": "USD"
+        },
+        {
+          "name": "previousSma",
+          "value": "99.95",
+          "unit": "USD"
+        },
+        {
+          "name": "currentClose",
+          "value": "102.00",
+          "unit": "USD"
+        },
+        {
+          "name": "currentSma",
+          "value": "100.05",
+          "unit": "USD"
+        }
+      ],
+      "formulaId": "sma_cross_up_v1",
+      "result": null,
+      "reasons": []
+    }
+  ],
+  "reasons": [],
+  "operation": "query",
+  "matches": [
+    "evd_cross_021"
+  ],
+  "nextCursor": null
+}

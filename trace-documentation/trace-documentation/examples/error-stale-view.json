@@ -1,0 +1,15 @@
+{
+  "requestId": "req_conflict_001",
+  "error": {
+    "code": "STALE_VIEW_REVISION",
+    "message": "The investigation changed. Reload its current state before applying this edit.",
+    "retryable": false,
+    "currentViewRevision": 3,
+    "details": [
+      {
+        "field": "expectedViewRevision",
+        "reason": "Expected 2; current revision is 3."
+      }
+    ]
+  }
+}

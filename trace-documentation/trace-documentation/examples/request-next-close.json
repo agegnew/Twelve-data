@@ -1,0 +1,8 @@
+{
+  "kind": "next_close",
+  "anchorBarId": "bar_021",
+  "period": 20,
+  "assumedNextClose": "101.00",
+  "barPolicy": "ended_provider_reconciled",
+  "gapPolicy": "require_covered_window"
+}

@@ -1,0 +1,13 @@
+{
+  "protocolVersion": 1,
+  "connectionId": "conn_demo_001",
+  "seq": 1,
+  "seriesKey": null,
+  "baseRevision": null,
+  "nextRevision": null,
+  "type": "hello",
+  "payload": {
+    "heartbeatIntervalMs": 10000,
+    "maxSubscriptions": 5
+  }
+}

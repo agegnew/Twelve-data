@@ -1,0 +1,50 @@
+{
+  "requestId": "req_capture_001",
+  "capturedNewerRevision": false,
+  "snapshot": {
+    "id": "snp_demo_001",
+    "investigationId": "inv_demo_001",
+    "viewRevision": 2,
+    "series": {
+      "seriesKey": "ser_demo_1m",
+      "provider": "synthetic_fixture",
+      "symbol": "DEMO/USD",
+      "venue": null,
+      "assetType": "synthetic",
+      "currency": "USD",
+      "exchangeTimezone": "UTC",
+      "interval": "1min",
+      "sessionPolicy": "always_open",
+      "adjustment": "none",
+      "priceBasis": "synthetic_ohlc"
+    },
+    "dataRevision": "drv_demo_0001",
+    "engineVersion": "trace-engine-fixture-v1",
+    "capturedAt": "2026-01-01T00:21:10Z",
+    "cutoffAt": "2026-01-01T00:21:00Z",
+    "context": {
+      "visibleRange": {
+        "fromBarId": "bar_001",
+        "toBarId": "bar_021"
+      },
+      "selectedRange": {
+        "fromBarId": "bar_021",
+        "toBarId": "bar_021"
+      },
+      "searchRange": {
+        "fromBarId": "bar_021",
+        "toBarId": "bar_021"
+      },
+      "warmupRange": {
+        "fromBarId": "bar_001",
+        "toBarId": "bar_020"
+      }
+    },
+    "policy": {
+      "barPolicy": "ended_provider_reconciled",
+      "gapPolicy": "require_covered_window"
+    },
+    "barCount": 21,
+    "contentHash": "04e3f5e4e4f3492bfca61e9cb1a80bb68b08f213e3800ee194c781a8903a0c89"
+  }
+}

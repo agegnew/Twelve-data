@@ -1,0 +1,14 @@
+flowchart TD
+  H["Provider historical API"] --> P["Provider adapter"]
+  W["Provider price stream"] --> P
+  P --> D["Versioned market buffer"]
+  D --> S["Snapshot and evaluation services"]
+  E["Shared TypeScript engine"] --> S
+  E --> BW["Browser worker"]
+  S --> DB["SQLite"]
+  S --> API["REST and agent tools"]
+  D --> WS["Browser WebSocket"]
+  WS --> UI["React chart workspace"]
+  BW --> UI
+  API --> UI
+  API --> A["Bounded agent consumer"]

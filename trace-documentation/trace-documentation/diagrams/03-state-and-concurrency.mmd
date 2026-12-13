@@ -1,0 +1,10 @@
+stateDiagram-v2
+  [*] --> Live
+  Live --> Snapshot: Pin acknowledged view
+  Snapshot --> Scenario: Fork explicit baseline
+  Snapshot --> Replay: Set supported cutoff
+  Scenario --> Snapshot: Return to actual baseline
+  Replay --> Snapshot: Exit replay
+  Snapshot --> Live: Return to live
+  Scenario --> Live: Return to live
+  Replay --> Live: Return to live

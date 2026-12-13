@@ -1,0 +1,130 @@
+[
+  {
+    "file": "request-query.json",
+    "contract": "openapi_component",
+    "schema": "QueryEvaluationRequest",
+    "valid": true
+  },
+  {
+    "file": "response-query.json",
+    "contract": "openapi_component",
+    "schema": "QueryEvaluationResponse",
+    "valid": true
+  },
+  {
+    "file": "request-next-close.json",
+    "contract": "openapi_component",
+    "schema": "NextCloseEvaluationRequest",
+    "valid": true
+  },
+  {
+    "file": "response-next-close.json",
+    "contract": "openapi_component",
+    "schema": "NextCloseEvaluationResponse",
+    "valid": true
+  },
+  {
+    "file": "request-snapshot-capture.json",
+    "contract": "openapi_component",
+    "schema": "SnapshotCaptureRequest",
+    "valid": true
+  },
+  {
+    "file": "response-snapshot-capture.json",
+    "contract": "openapi_component",
+    "schema": "SnapshotCaptureResponse",
+    "valid": true
+  },
+  {
+    "file": "response-snapshot.json",
+    "contract": "openapi_component",
+    "schema": "SnapshotResponse",
+    "valid": true
+  },
+  {
+    "file": "request-agent-turn.json",
+    "contract": "openapi_component",
+    "schema": "AgentTurnRequest",
+    "valid": true
+  },
+  {
+    "file": "response-agent-turn.json",
+    "contract": "openapi_component",
+    "schema": "AgentTurnResponse",
+    "valid": true
+  },
+  {
+    "file": "error-stale-view.json",
+    "contract": "openapi_component",
+    "schema": "Error",
+    "valid": true
+  },
+  {
+    "file": "ws-hello.json",
+    "contract": "websocket",
+    "valid": true
+  },
+  {
+    "file": "ws-subscribe.json",
+    "contract": "websocket",
+    "valid": true
+  },
+  {
+    "file": "ws-series-snapshot.json",
+    "contract": "websocket",
+    "valid": true
+  },
+  {
+    "file": "ws-bars-delta.json",
+    "contract": "websocket",
+    "valid": true
+  },
+  {
+    "file": "response-outcomes.json",
+    "contract": "openapi_component",
+    "schema": "OutcomesResponse",
+    "valid": true
+  },
+  {
+    "file": "response-agent-chart.json",
+    "contract": "openapi_component",
+    "schema": "ChartDescription",
+    "valid": true
+  },
+  {
+    "file": "response-ai-settings.json",
+    "contract": "openapi_component",
+    "schema": "AiSettingsResponse",
+    "valid": true
+  },
+  {
+    "file": "invalid-negative-threshold.json",
+    "contract": "openapi_component",
+    "schema": "QueryEvaluationRequest",
+    "valid": false
+  },
+  {
+    "file": "invalid-zero-sma-period.json",
+    "contract": "openapi_component",
+    "schema": "QueryEvaluationRequest",
+    "valid": false
+  },
+  {
+    "file": "invalid-provisional-scenario.json",
+    "contract": "openapi_component",
+    "schema": "NextCloseEvaluationRequest",
+    "valid": false
+  },
+  {
+    "file": "invalid-hypothetical-market-bar.json",
+    "contract": "openapi_component",
+    "schema": "Bar",
+    "valid": false
+  },
+  {
+    "file": "invalid-rsi-period.json",
+    "contract": "openapi_component",
+    "schema": "Indicator",
+    "valid": false
+  }
+]

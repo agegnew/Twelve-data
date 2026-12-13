@@ -1,0 +1,137 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>trace. chart · plain script tag</title>
+    <style>
+      :root { color-scheme: dark; --bg: #0b0d10; --card: #12161c; --line: #232a35; --ink: #eef1f5; --mute: #79828f; --lime: #c6f36a; }
+      * { box-sizing: border-box; }
+      body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.5 'IBM Plex Sans', system-ui, sans-serif; }
+      main { max-width: 1180px; margin: 0 auto; padding: 24px 20px 40px; display: grid; gap: 16px; }
+      h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.01em; }
+      h1 b { color: var(--lime); }
+      p { margin: 0; color: var(--mute); max-width: 70ch; }
+      .bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+      button { font: inherit; color: var(--ink); background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+      button:hover { border-color: #3a4352; }
+      button[aria-pressed='true'] { background: var(--lime); color: #0b0d10; border-color: var(--lime); }
+      #chart { height: 460px; border: 1px solid var(--line); border-radius: 12px; overflow: hidden; background: var(--card); }
+      #readout { font: 12px/1.4 ui-monospace, 'IBM Plex Mono', monospace; color: var(--mute); min-height: 1.4em; }
+      pre { margin: 0; padding: 14px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; overflow: auto; font: 12px/1.55 ui-monospace, 'IBM Plex Mono', monospace; color: #c9d1db; }
+      .note { font-size: 12px; }
+      a { color: var(--lime); }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>trace<b>.</b> chart · one script tag</h1>
+      <p>
+        The same chart that runs Trace, loaded as a plain <code>&lt;script&gt;</code>: no framework, no bundler, no
+        dependencies. The data here is a <strong>synthetic random walk</strong> generated in this page (four ticks a
+        second), so it works offline. The same chart on the live Twelve Data feed: <a href="/lab">the edge-case lab</a>
+        and <a href="/">Trace</a>.
+      </p>
+      <div class="bar" role="toolbar" aria-label="Chart controls">
+        <span id="tf" class="bar"></span>
+        <button id="sma" aria-pressed="false">SMA 20</button>
+        <button id="rsi" aria-pressed="false">RSI 14</button>
+        <button id="theme">Light theme</button>
+        <button id="life">Destroy</button>
+      </div>
+      <div id="chart"></div>
+      <div id="readout" aria-live="polite"></div>
+      <pre id="code"></pre>
+      <p class="note">Drag to pan · wheel or pinch to zoom · Shift+drag to measure a range · drag the price axis to stretch it · double-click to reset.</p>
+    </main>
+
+    <script src="trace-chart.iife.js"></script>
+    <script id="example">
+      // Everything the page does with the chart, start to finish.
+      const { createChart, DARK, LIGHT } = window.TraceChart;
+      const MIN = 60_000;
+
+      // A synthetic 1-minute series: 600 candles of random walk ending now.
+      function history(n) {
+        const out = [];
+        let price = 100;
+        const start = Math.floor(Date.now() / MIN) * MIN - (n - 1) * MIN;
+        for (let i = 0; i < n; i++) {
+          const open = price;
+          const high = open * (1 + Math.random() * 0.004);
+          const low = open * (1 - Math.random() * 0.004);
+          price = low + Math.random() * (high - low);
+          const r = (v) => Math.round(v * 100) / 100; // a real feed has a tick size: 0.01 here
+          out.push({ time: start + i * MIN, open: r(open), high: r(high), low: r(low), close: r(price), volume: Math.round(50 + Math.random() * 400) });
+        }
+        return out;
+      }
+
+      let chart = null;
+      let timer = 0;
+      let last = 100;
+      const bars = history(600);
+
+      function mount() {
+        chart = createChart(document.getElementById('chart'), { theme: DARK, volume: true, watermark: 'DEMO · synthetic' });
+        chart.setData(bars, { interval: '1m', symbol: 'DEMO', continuous: true });
+        last = bars[bars.length - 1].close;
+        // Live ticks: the chart aggregates them into the forming candle and paints at most once a frame.
+        timer = setInterval(() => {
+          last *= 1 + (Math.random() - 0.5) * 0.0015;
+          chart.pushTick({ time: Date.now(), price: Math.round(last * 100) / 100, volume: Math.round(Math.random() * 20) });
+        }, 250);
+        chart.on('crosshair', (c) => {
+          document.getElementById('readout').textContent = c?.bar
+            ? `${new Date(c.bar.time).toISOString().slice(11, 16)} UTC  O ${c.bar.open.toFixed(2)}  H ${c.bar.high.toFixed(2)}  L ${c.bar.low.toFixed(2)}  C ${c.bar.close.toFixed(2)}`
+            : '';
+        });
+      }
+
+      function unmount() {
+        clearInterval(timer);
+        chart.destroy(); // removes its canvases, listeners, observers, timers and frames
+        chart = null;
+      }
+
+      mount();
+
+      // Controls --------------------------------------------------------------
+      const tf = document.getElementById('tf');
+      for (const t of ['1m', '5m', '15m', '1h']) {
+        const b = document.createElement('button');
+        b.textContent = t;
+        b.setAttribute('aria-pressed', String(t === '1m'));
+        b.onclick = () => {
+          if (!chart || !chart.setTimeframe(t)) return; // coarser timeframes are aggregated from the 1m candles
+          for (const x of tf.children) x.setAttribute('aria-pressed', String(x === b));
+        };
+        tf.append(b);
+      }
+      const toggles = { sma: null, rsi: null };
+      for (const key of ['sma', 'rsi']) {
+        const b = document.getElementById(key);
+        b.onclick = () => {
+          if (!chart) return;
+          if (toggles[key]) { chart.removeIndicator(toggles[key]); toggles[key] = null; }
+          else toggles[key] = chart.addIndicator(key === 'sma' ? { type: 'sma', period: 20 } : { type: 'rsi', period: 14 });
+          b.setAttribute('aria-pressed', String(!!toggles[key]));
+        };
+      }
+      let dark = true;
+      document.getElementById('theme').onclick = (e) => {
+        dark = !dark;
+        chart?.setOptions({ theme: dark ? DARK : LIGHT });
+        e.currentTarget.textContent = dark ? 'Light theme' : 'Dark theme';
+      };
+      document.getElementById('life').onclick = (e) => {
+        if (chart) { unmount(); e.currentTarget.textContent = 'Create again'; toggles.sma = toggles.rsi = null; for (const k of ['sma', 'rsi']) document.getElementById(k).setAttribute('aria-pressed', 'false'); }
+        else { mount(); e.currentTarget.textContent = 'Destroy'; }
+        document.getElementById('readout').textContent = chart ? '' : `destroyed · canvases left in the page: ${document.querySelectorAll('#chart canvas').length}`;
+      };
+    </script>
+    <script>
+      document.getElementById('code').textContent = document.getElementById('example').textContent.trim().split('// Controls')[0].trim();
+    </script>
+  </body>
+</html>

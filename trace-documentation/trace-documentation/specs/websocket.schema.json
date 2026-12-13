@@ -1,0 +1,1069 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://trace.invalid/specs/websocket.schema.json",
+  "title": "Trace browser WebSocket messages (protocol version 1)",
+  "description": "Messages of /api/v1/stream as implemented in apps/api/src/stream.ts (updated 12 December 2026). Semantic sequence/revision constraints are documented in WEBSOCKET_PROTOCOL.md. Per connection, bars.delta messages are coalesced to at most one per series per 16 ms frame; a slow consumer is rebased with a fresh series.snapshot instead of being queued without bound. resync.required is part of the vocabulary but the current server rebases with series.snapshot instead of sending it.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Subscribe"
+    },
+    {
+      "$ref": "#/$defs/Unsubscribe"
+    },
+    {
+      "$ref": "#/$defs/Resync"
+    },
+    {
+      "$ref": "#/$defs/Hello"
+    },
+    {
+      "$ref": "#/$defs/SeriesSnapshot"
+    },
+    {
+      "$ref": "#/$defs/BarsDelta"
+    },
+    {
+      "$ref": "#/$defs/FeedStatus"
+    },
+    {
+      "$ref": "#/$defs/Heartbeat"
+    },
+    {
+      "$ref": "#/$defs/ResyncRequired"
+    },
+    {
+      "$ref": "#/$defs/StreamError"
+    }
+  ],
+  "$defs": {
+    "Id": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$",
+      "maxLength": 128
+    },
+    "Decimal": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "maxLength": 64
+    },
+    "NonnegativeDecimal": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)(\\.[0-9]+)?$",
+      "maxLength": 64
+    },
+    "BarRange": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "fromBarId": {
+          "$ref": "#/$defs/Id"
+        },
+        "toBarId": {
+          "$ref": "#/$defs/Id"
+        }
+      },
+      "required": [
+        "fromBarId",
+        "toBarId"
+      ]
+    },
+    "BarTime": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "instant"
+            },
+            "timestamp": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "kind",
+            "timestamp"
+          ]
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "kind": {
+              "const": "session_date"
+            },
+            "date": {
+              "type": "string",
+              "format": "date"
+            }
+          },
+          "required": [
+            "kind",
+            "date"
+          ]
+        }
+      ]
+    },
+    "SeriesIdentity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "seriesKey": {
+          "$ref": "#/$defs/Id"
+        },
+        "provider": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "symbol": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "venue": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assetType": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "currency": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 12
+        },
+        "exchangeTimezone": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        },
+        "interval": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16
+        },
+        "sessionPolicy": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "adjustment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32
+        },
+        "priceBasis": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64
+        }
+      },
+      "required": [
+        "seriesKey",
+        "provider",
+        "symbol",
+        "venue",
+        "assetType",
+        "currency",
+        "exchangeTimezone",
+        "interval",
+        "sessionPolicy",
+        "adjustment",
+        "priceBasis"
+      ]
+    },
+    "BarQuality": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "phase": {
+          "type": "string",
+          "enum": [
+            "forming",
+            "interval_ended",
+            "unknown"
+          ]
+        },
+        "observedCoverage": {
+          "type": "string",
+          "enum": [
+            "partial",
+            "continuous_connection",
+            "gap",
+            "unknown"
+          ]
+        },
+        "reconciliation": {
+          "type": "string",
+          "enum": [
+            "pending",
+            "provider_reconciled"
+          ]
+        },
+        "reasons": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64
+          },
+          "minItems": 0,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "phase",
+        "observedCoverage",
+        "reconciliation",
+        "reasons"
+      ]
+    },
+    "Bar": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/Id"
+        },
+        "time": {
+          "$ref": "#/$defs/BarTime"
+        },
+        "endAt": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "open": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "high": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "low": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "close": {
+          "$ref": "#/$defs/Decimal"
+        },
+        "volume": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/NonnegativeDecimal"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "volumeMeaning": {
+          "type": "string",
+          "enum": [
+            "interval",
+            "unavailable"
+          ]
+        },
+        "origin": {
+          "type": "string",
+          "enum": [
+            "provider_history",
+            "stream_aggregate"
+          ]
+        },
+        "quality": {
+          "$ref": "#/$defs/BarQuality"
+        }
+      },
+      "required": [
+        "id",
+        "time",
+        "endAt",
+        "open",
+        "high",
+        "low",
+        "close",
+        "volume",
+        "volumeMeaning",
+        "origin",
+        "quality"
+      ]
+    },
+    "Subscribe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "const": "subscribe"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seriesKeys": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 5
+            }
+          },
+          "required": [
+            "seriesKeys"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "type",
+        "payload"
+      ]
+    },
+    "Unsubscribe": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "const": "unsubscribe"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seriesKeys": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 1,
+              "maxItems": 5
+            }
+          },
+          "required": [
+            "seriesKeys"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "type",
+        "payload"
+      ]
+    },
+    "Resync": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "requestId": {
+          "$ref": "#/$defs/Id"
+        },
+        "type": {
+          "const": "resync"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "seriesKey": {
+              "$ref": "#/$defs/Id"
+            },
+            "lastKnownRevision": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            }
+          },
+          "required": [
+            "seriesKey",
+            "lastKnownRevision"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "requestId",
+        "type",
+        "payload"
+      ]
+    },
+    "Hello": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "hello"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "heartbeatIntervalMs": {
+              "type": "integer",
+              "minimum": 1000,
+              "maximum": 60000
+            },
+            "maxSubscriptions": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 5
+            }
+          },
+          "required": [
+            "heartbeatIntervalMs",
+            "maxSubscriptions"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ]
+    },
+    "SeriesSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "series.snapshot"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "series": {
+              "$ref": "#/$defs/SeriesIdentity"
+            },
+            "bars": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Bar"
+              },
+              "minItems": 0,
+              "maxItems": 5000
+            },
+            "reasons": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 64
+              },
+              "minItems": 0,
+              "maxItems": 20
+            }
+          },
+          "required": [
+            "series",
+            "bars",
+            "reasons"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ],
+      "description": "Full bounded series state (a transport rebase, not an analysis snapshot). The server sends at most the newest 1,500 bars; when more are retained, payload.reasons contains OLDER_BARS_VIA_REST and older bars are read with GET /api/v1/series."
+    },
+    "BarsDelta": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "bars.delta"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "upserts": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Bar"
+              },
+              "minItems": 0,
+              "maxItems": 500
+            },
+            "removedBarIds": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Id"
+              },
+              "minItems": 0,
+              "maxItems": 500
+            },
+            "reason": {
+              "type": "string",
+              "enum": [
+                "live",
+                "reconciliation",
+                "correction",
+                "backfill"
+              ],
+              "description": "backfill: provider history older than the oldest retained bar was prepended (deep-history paging). Those bars sit below the stream window, so a backfill delta has empty upserts and removedBarIds and only advances the revision; clients read the bars with GET /api/v1/series."
+            },
+            "sourceTime": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Extension (latency meter): exchange event time, in milliseconds since the Unix epoch, of the newest trade folded into this frame. Present only for sources that report one (the exchange trade bridge); absent for polled data."
+            },
+            "sentAt": {
+              "type": "integer",
+              "minimum": 0,
+              "description": "Extension (latency meter): server clock, in milliseconds since the Unix epoch, when this frame was sent. Present together with sourceTime."
+            }
+          },
+          "required": [
+            "upserts",
+            "removedBarIds",
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ],
+      "description": "Atomic change from baseRevision to nextRevision. Coalescing: the first delta after a quiet frame is sent at once; later deltas within the same 16 ms frame are merged into one that chains from the first baseRevision to the last nextRevision (upserts keyed by bar id, last version wins; each upsert carries the full aggregated OHLC, so no high or low is lost). The merged reason is the strongest seen (correction > reconciliation > backfill > live). A broken chain or a slow socket is never patched: the series is rebased with series.snapshot."
+    },
+    "FeedStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "feed.status"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "transport": {
+              "type": "string",
+              "enum": [
+                "connecting",
+                "live",
+                "reconnecting",
+                "degraded",
+                "closed"
+              ]
+            },
+            "source": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "Series provider, e.g. twelve_data or synthetic_fixture."
+            },
+            "lastObservationAt": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "detail": {
+              "anyOf": [
+                {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 500
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Plain-language detail, e.g. that REST polling is used because the key has no price WebSocket."
+            }
+          },
+          "required": [
+            "transport",
+            "source",
+            "lastObservationAt",
+            "detail"
+          ],
+          "description": "Feed status of one series (FeedStatusPayload in packages/contracts)."
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ],
+      "description": "Sent after each subscribe and whenever transport, detail, source or lastObservationAt change; baseRevision and nextRevision equal the current revision."
+    },
+    "Heartbeat": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "heartbeat"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "serverTime": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          "required": [
+            "serverTime"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ]
+    },
+    "ResyncRequired": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "resync.required"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "reason": {
+              "type": "string",
+              "enum": [
+                "queue_overflow",
+                "revision_expired",
+                "protocol_mismatch",
+                "unknown_subscription"
+              ]
+            }
+          },
+          "required": [
+            "reason"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ],
+      "description": "Vocabulary only: the current server rebases with series.snapshot instead."
+    },
+    "StreamError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "protocolVersion": {
+          "const": 1
+        },
+        "connectionId": {
+          "$ref": "#/$defs/Id"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "seriesKey": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "baseRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nextRevision": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Id"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "type": {
+          "const": "error"
+        },
+        "payload": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "requestId": {
+              "anyOf": [
+                {
+                  "$ref": "#/$defs/Id"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "The client requestId when the failing command carried a readable one."
+            },
+            "code": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 64,
+              "description": "INVALID_REQUEST, AUTH_REQUIRED (then the socket closes with 4401), NOT_FOUND or RATE_LIMITED (more than 5 series per connection)."
+            },
+            "message": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 1000
+            }
+          },
+          "required": [
+            "requestId",
+            "code",
+            "message"
+          ]
+        }
+      },
+      "required": [
+        "protocolVersion",
+        "connectionId",
+        "seq",
+        "seriesKey",
+        "baseRevision",
+        "nextRevision",
+        "type",
+        "payload"
+      ]
+    }
+  }
+}

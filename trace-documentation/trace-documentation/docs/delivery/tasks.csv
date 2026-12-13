@@ -1,0 +1,29 @@
+task_id,title,feature_ids,milestone,priority,depends_on,competition_budget_minutes,estimate_low_minutes,estimate_high_minutes,acceptance,owner_role,status
+B-001,Inspect final task and deploy shell,"F01,F04",competition,must,,25,,,Task/feed requirements recorded; empty deployed shell reachable,solo_builder,planned
+B-002,Normalize historical data and source identity,F01,competition,must,B-001,35,,,Actual/synthetic source identified; sorted OHLC and boundary semantics correct,solo_builder,planned
+B-003,Ingest stream with provisional bars and recovery,F01,competition,must,B-002,35,,,Received extrema retained; overlap reconciliation and status work,solo_builder,planned
+B-004,"Build chart navigation, history and one indicator",F01,competition,must,"B-002,B-003",30,,,Pan/zoom/backfill retain viewport during updates,solo_builder,planned
+B-005,Implement SMA-cross engine and independent fixtures,F02,competition,must,B-002,25,,,"N+1 warm-up, equality and prior/current relationship verified",solo_builder,planned
+B-006,"Connect rule controls, markers and results",F02,competition,must,"B-004,B-005",25,,,Visible scope and result navigation use exact query,solo_builder,planned
+B-007,Build evidence inspector and operand highlighting,F03,competition,must,B-006,20,,,Each number resolves to source bars and formula,solo_builder,planned
+B-008,Capture immutable snapshot and policies,F04,competition,must,"B-002,B-005",15,,,Capture acknowledges revision and freezes values/warm-up,solo_builder,planned
+B-009,Implement session-scoped evaluation service,F04,competition,must,B-008,15,,,"Owner checks, errors, bounded response and stale-edit behavior work",solo_builder,planned
+B-010,Connect real bounded agent read/evaluate loop,F04,competition,must,"B-007,B-009",20,,,Observed real tool call and follow-up use permitted snapshot,solo_builder,planned
+B-011,Implement isolated next-close calculation,F09,competition,conditional,"B-005,B-008",25,,,"Boundary, above-SMA state and separate crossing state are correct",solo_builder,planned
+B-012,Add scenario controls and matching API result,F09,competition,conditional,"B-007,B-009,B-011",35,,,Named baseline; numeric input; observed OHLC remains unchanged,solo_builder,planned
+B-013,"Complete discovery, recovery and accessible path","F01,F02,F03,F04,F09",competition,must,B-010,30,,,Visible tool access and keyboard/touch recovery path; F09 only if retained,solo_builder,planned
+B-014,Verify critical deployed integration risks,"F01,F02,F03,F04,F09",competition,must,B-013,25,,,"Fixtures, stale context, session separation, reconnect; scenario if implemented",solo_builder,planned
+B-015,Rehearse coherent demo and known-limit explanation,"F01,F02,F03,F04,F09",competition,must,B-014,15,,,"Repeatable real workflow, honest recorded fallback",solo_builder,planned
+B-016,Protect submission and defect buffer,"F01,F02,F03,F04",competition,must,B-015,45,,,Submission requirements met; deployed revision and freeze recorded,solo_builder,planned
+B-017,Add return and prior-high rule families,F02,expansion,next,"B-005,B-006",,60,120,"Strict down magnitude, zero denominator, prior-high exclusion and UI covered",solo_builder,planned
+B-018,Add bounded claim debugger,F05,expansion,next,"B-007,B-008",,45,90,"Known counterexample, unknown inputs and empty evidence distinguished",solo_builder,planned
+B-019,Add fixed-endpoint sensitivity grid,F11,expansion,next,"B-017,B-007,B-008",,45,90,Original cell agrees; axes valid; no probability label,solo_builder,planned
+B-020,Compare two observed episodes,F12,expansion,next,"B-006,B-007,B-008",,60,120,"Explicit anchor/relative axis, zero baseline, gaps and cutoff",solo_builder,planned
+B-021,Build one editable investigation layout,F13,expansion,next,"B-020,B-010",,60,120,Allowlisted widgets; ownership; preview/apply/undo; stale proposal rejection,solo_builder,planned
+B-022,Add three fact-bound briefing scenes,F14,expansion,next,B-021,,45,90,Third scene uses existing comparison or source-quality fallback; captions recompute,solo_builder,planned
+B-023,Explain candle information limits,F16,expansion,next,B-007,,30,60,Illustrative paths labelled; actual ordering remains unknown,solo_builder,planned
+B-024,Compare frozen revisions,F07,advanced,later,"B-008,B-007",,60,120,"New bars, corrections and quality changes separate; old evidence immutable",solo_builder,planned
+B-025,Implement common-cutoff historical replay,F08,advanced,later,"B-008,B-009",,120,240,Filter by bar end/session boundary before all consumers,solo_builder,planned
+B-026,Add explicit microscope resolution levels,F06,advanced,later,"B-004,B-007",,180,360,"Verified finer data, preserved anchor and explicit indicator interval",solo_builder,planned
+B-027,Fit bounded rules to labelled examples,F10,advanced,later,"B-017,B-008",,90,180,No-fit/multiple-fit/conflicting labels; proposed rule is inspectable,solo_builder,planned
+B-028,Verify and embed one MCP-compatible chart host,F15,advanced,conditional,"B-009,B-010,B-021",,120,240,"Real host follow-up, scoped auth, context and optional live network path",solo_builder,planned

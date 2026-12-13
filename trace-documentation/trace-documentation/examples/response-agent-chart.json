@@ -1,0 +1,662 @@
+{
+  "requestId": "req_chart_001",
+  "instrument": {
+    "symbol": "DEMO/USD",
+    "name": "Synthetic demo series (not market data)",
+    "assetType": "synthetic",
+    "currency": "USD",
+    "venue": null
+  },
+  "interval": "1min",
+  "seriesKey": "ser_demo_1m",
+  "source": {
+    "provider": "synthetic_fixture",
+    "providerLabel": "Synthetic demo feed",
+    "mode": "synthetic",
+    "synthetic": true,
+    "transport": "live",
+    "detail": "Synthetic fixture feed, not market data",
+    "lastObservedAt": "2026-01-01T00:21:05Z",
+    "ageSeconds": 5
+  },
+  "asOf": "2026-01-01T00:21:10.000Z",
+  "dataRevision": "drv_demo_0001",
+  "links": {
+    "self": "http://localhost:3000/api/v1/agent/chart?seriesKey=ser_demo_1m&bars=100&indicators=sma%3A20%2Crsi%3A14%2Cbb%3A20%3A2",
+    "text": "http://localhost:3000/api/v1/agent/chart?seriesKey=ser_demo_1m&bars=100&indicators=sma%3A20%2Crsi%3A14%2Cbb%3A20%3A2&format=text",
+    "openapi": "http://localhost:3000/api/v1/openapi.json",
+    "llms": "http://localhost:3000/llms.txt",
+    "mcp": "http://localhost:3000/mcp"
+  },
+  "contentHash": "449513aead5e2d96852e46ece8cb44a66f5c7898d398458e61e1dd80b17700be",
+  "barCount": 21,
+  "bars": [
+    {
+      "id": "bar_001",
+      "time": "2026-01-01T00:00:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_002",
+      "time": "2026-01-01T00:01:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_003",
+      "time": "2026-01-01T00:02:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_004",
+      "time": "2026-01-01T00:03:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_005",
+      "time": "2026-01-01T00:04:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_006",
+      "time": "2026-01-01T00:05:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_007",
+      "time": "2026-01-01T00:06:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_008",
+      "time": "2026-01-01T00:07:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_009",
+      "time": "2026-01-01T00:08:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_010",
+      "time": "2026-01-01T00:09:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_011",
+      "time": "2026-01-01T00:10:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_012",
+      "time": "2026-01-01T00:11:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_013",
+      "time": "2026-01-01T00:12:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_014",
+      "time": "2026-01-01T00:13:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_015",
+      "time": "2026-01-01T00:14:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_016",
+      "time": "2026-01-01T00:15:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_017",
+      "time": "2026-01-01T00:16:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_018",
+      "time": "2026-01-01T00:17:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_019",
+      "time": "2026-01-01T00:18:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "99.00",
+      "close": "100.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_020",
+      "time": "2026-01-01T00:19:00Z",
+      "open": "100.00",
+      "high": "101.00",
+      "low": "98.00",
+      "close": "99.00",
+      "volume": null,
+      "phase": "interval_ended"
+    },
+    {
+      "id": "bar_021",
+      "time": "2026-01-01T00:20:00Z",
+      "open": "99.00",
+      "high": "103.00",
+      "low": "98.00",
+      "close": "102.00",
+      "volume": null,
+      "phase": "interval_ended"
+    }
+  ],
+  "indicators": {
+    "sma20": {
+      "kind": "sma",
+      "params": {
+        "period": 20
+      },
+      "last": "100.05",
+      "series": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "99.95",
+        "100.05"
+      ]
+    },
+    "rsi14": {
+      "kind": "rsi",
+      "params": {
+        "period": 14
+      },
+      "last": "76.36363636363636363636363636363636363638",
+      "series": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        "0",
+        "76.36363636363636363636363636363636363638"
+      ]
+    },
+    "bb20": {
+      "kind": "bbands",
+      "params": {
+        "period": 20,
+        "k": "2"
+      },
+      "last": {
+        "mid": "100.05",
+        "upper": "101.0449874371066199547344798210012060052",
+        "lower": "99.05501256289338004526552017899879399482"
+      },
+      "series": [
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        null,
+        {
+          "mid": "99.95",
+          "upper": "100.3858898943540673552236981983859615659",
+          "lower": "99.51411010564593264477630180161403843409"
+        },
+        {
+          "mid": "100.05",
+          "upper": "101.0449874371066199547344798210012060052",
+          "lower": "99.05501256289338004526552017899879399482"
+        }
+      ]
+    }
+  },
+  "facts": {
+    "barCount": 21,
+    "firstBarId": "bar_001",
+    "lastBarId": "bar_021",
+    "last": {
+      "barId": "bar_021",
+      "close": "102.00",
+      "open": "99.00",
+      "high": "103.00",
+      "low": "98.00",
+      "forming": false
+    },
+    "lastSettled": {
+      "barId": "bar_021",
+      "close": "102.00"
+    },
+    "changeOverWindow": {
+      "fromBarId": "bar_001",
+      "toBarId": "bar_021",
+      "change": "2",
+      "changePct": "2"
+    },
+    "range": {
+      "high": "103.00",
+      "highBarId": "bar_021",
+      "low": "98.00",
+      "lowBarId": "bar_020"
+    },
+    "sma": {
+      "period": 20,
+      "value": "100.05",
+      "gap": "1.95",
+      "gapPct": "1.949025487256371814092953523238380809595",
+      "position": "above"
+    },
+    "rsi": {
+      "period": 14,
+      "value": "76.36363636363636363636363636363636363638"
+    },
+    "nextClose": {
+      "period": 20,
+      "anchorBarId": "bar_021",
+      "boundary": "100.0526315789473684210526315789473684211",
+      "priorPosition": "above"
+    },
+    "events": [
+      {
+        "kind": "sma_cross_up",
+        "barId": "bar_021",
+        "barIndex": 20,
+        "barsAgo": 0,
+        "previousClose": "99.00",
+        "previousSma": "99.95",
+        "currentClose": "102.00",
+        "currentSma": "100.05"
+      }
+    ],
+    "crossCounts": {
+      "up": 1,
+      "down": 0,
+      "evaluated": 1,
+      "insufficient": 20
+    },
+    "ledger": [
+      {
+        "id": "lastClose",
+        "label": "Last close",
+        "value": "102.00",
+        "unit": "USD",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "lastSettledClose",
+        "label": "Last completed, reconciled close",
+        "value": "102.00",
+        "unit": "USD",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "change",
+        "label": "Change over the loaded window",
+        "value": "2",
+        "unit": "USD",
+        "barIds": [
+          "bar_001",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "changePct",
+        "label": "Change over the loaded window",
+        "value": "2",
+        "unit": "%",
+        "barIds": [
+          "bar_001",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "rangeHigh",
+        "label": "Highest high in the loaded window",
+        "value": "103.00",
+        "unit": "USD",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "rangeLow",
+        "label": "Lowest low in the loaded window",
+        "value": "98.00",
+        "unit": "USD",
+        "barIds": [
+          "bar_020"
+        ]
+      },
+      {
+        "id": "sma",
+        "label": "SMA20 at the last bar",
+        "value": "100.05",
+        "unit": "USD",
+        "barIds": [
+          "bar_002",
+          "bar_003",
+          "bar_004",
+          "bar_005",
+          "bar_006",
+          "bar_007",
+          "bar_008",
+          "bar_009",
+          "bar_010",
+          "bar_011",
+          "bar_012",
+          "bar_013",
+          "bar_014",
+          "bar_015",
+          "bar_016",
+          "bar_017",
+          "bar_018",
+          "bar_019",
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "gap",
+        "label": "Last close minus SMA20",
+        "value": "1.95",
+        "unit": "USD",
+        "barIds": [
+          "bar_002",
+          "bar_003",
+          "bar_004",
+          "bar_005",
+          "bar_006",
+          "bar_007",
+          "bar_008",
+          "bar_009",
+          "bar_010",
+          "bar_011",
+          "bar_012",
+          "bar_013",
+          "bar_014",
+          "bar_015",
+          "bar_016",
+          "bar_017",
+          "bar_018",
+          "bar_019",
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "gapPct",
+        "label": "Distance from SMA20",
+        "value": "1.949025487256371814092953523238380809595",
+        "unit": "%",
+        "barIds": [
+          "bar_002",
+          "bar_003",
+          "bar_004",
+          "bar_005",
+          "bar_006",
+          "bar_007",
+          "bar_008",
+          "bar_009",
+          "bar_010",
+          "bar_011",
+          "bar_012",
+          "bar_013",
+          "bar_014",
+          "bar_015",
+          "bar_016",
+          "bar_017",
+          "bar_018",
+          "bar_019",
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "rsi",
+        "label": "RSI14 (Wilder) at the last bar",
+        "value": "76.36363636363636363636363636363636363638",
+        "unit": "index",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "bb20.upper",
+        "label": "Bollinger(20, 2) upper band",
+        "value": "101.0449874371066199547344798210012060052",
+        "unit": "USD",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "bb20.mid",
+        "label": "Bollinger(20, 2) middle band",
+        "value": "100.05",
+        "unit": "USD",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "bb20.lower",
+        "label": "Bollinger(20, 2) lower band",
+        "value": "99.05501256289338004526552017899879399482",
+        "unit": "USD",
+        "barIds": [
+          "bar_021"
+        ]
+      },
+      {
+        "id": "nextCloseBoundary",
+        "label": "Next completed close that would sit above SMA20 (strictly greater than)",
+        "value": "100.0526315789473684210526315789473684211",
+        "unit": "USD",
+        "barIds": [
+          "bar_002",
+          "bar_003",
+          "bar_004",
+          "bar_005",
+          "bar_006",
+          "bar_007",
+          "bar_008",
+          "bar_009",
+          "bar_010",
+          "bar_011",
+          "bar_012",
+          "bar_013",
+          "bar_014",
+          "bar_015",
+          "bar_016",
+          "bar_017",
+          "bar_018",
+          "bar_019",
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "lastCross.previousClose",
+        "label": "Close before the last upward SMA20 cross",
+        "value": "99.00",
+        "unit": "USD",
+        "barIds": [
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "lastCross.previousSma",
+        "label": "SMA20 before the last upward cross",
+        "value": "99.95",
+        "unit": "USD",
+        "barIds": [
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "lastCross.currentClose",
+        "label": "Close at the last upward SMA20 cross",
+        "value": "102.00",
+        "unit": "USD",
+        "barIds": [
+          "bar_020",
+          "bar_021"
+        ]
+      },
+      {
+        "id": "lastCross.currentSma",
+        "label": "SMA20 at the last upward cross",
+        "value": "100.05",
+        "unit": "USD",
+        "barIds": [
+          "bar_020",
+          "bar_021"
+        ]
+      }
+    ]
+  },
+  "summary": "DEMO/USD · 1min · Synthetic demo feed (synthetic, not market data). 21 bars loaded.\nLast close 102.\nChange over the window: 2 (2%).\nRange: high 103, low 98.\nLast close is above SMA20 100.05 by 1.95 (1.949%).\nRSI14: 76.36.\nLast upward SMA20 cross 0 bars ago (bar bar_021): previous close 99 <= previous SMA 99.95, then close 102 > SMA 100.05.\nCrosses in the window: 1 up, 0 down; 20 bars could not be evaluated.\nThe next completed close would sit above SMA20 only if it is greater than 100.052632.\nFacts only: computed by the Trace engine with exact decimals. Not a forecast or advice.",
+  "disclaimer": "Facts computed by the Trace engine with exact decimals. Not a forecast or investment advice."
+}

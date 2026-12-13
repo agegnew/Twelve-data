@@ -1,0 +1,23 @@
+{
+  "id": "bar_022",
+  "time": {
+    "kind": "instant",
+    "timestamp": "2026-01-01T00:21:00Z"
+  },
+  "endAt": "2026-01-01T00:22:00Z",
+  "open": "102.00",
+  "high": "102.70",
+  "low": "101.90",
+  "close": "102.50",
+  "volume": null,
+  "volumeMeaning": "unavailable",
+  "origin": "hypothetical",
+  "quality": {
+    "phase": "forming",
+    "observedCoverage": "partial",
+    "reconciliation": "pending",
+    "reasons": [
+      "OBSERVATION_BEGAN_AFTER_INTERVAL_START"
+    ]
+  }
+}

@@ -1,0 +1,6349 @@
+openapi: 3.1.0
+jsonSchemaDialect: https://json-schema.org/draft/2020-12/schema
+info:
+  title: Trace HTTP API
+  version: 0.1.0
+  description: Contract for the Trace API as implemented in apps/api (server version 0.1.0), updated 12 December
+    2026 from the code. x-implementation-status is implemented or planned per operation; planned operations answer
+    422 FEATURE_NOT_ENABLED. x-automated-tests names the Vitest files under apps/api/test that exercise an operation;
+    it is not a claim that every response variant is tested. Domain constraints in API.md and DOMAIN_MODEL.md remain
+    mandatory in addition to schema validation. The browser WebSocket is specified separately at /api/v1/stream
+    (websocket.schema.json). The server also serves its own agent-facing subset at GET /api/v1/openapi.json.
+servers:
+- url: http://localhost:3000
+  description: Local API (npm run dev). The development browser uses Vite on http://localhost:5173 with /api and
+    WebSocket proxying to this backend.
+- url: https://trace.42studio.fit
+  description: Deployed single-origin instance (web app and API).
+paths:
+  /api/v1/session:
+    post:
+      operationId: createSession
+      summary: Create an anonymous browser session
+      description: Origin-checked; 30 per 10 minutes per address. Sets the HttpOnly SameSite=Lax trace_session cookie
+        (Secure when TRACE_PUBLIC_ORIGIN is HTTPS, 7-day expiry) and returns the CSRF token. Only hashes of both
+        tokens are stored; no client-supplied session id is accepted.
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security: []
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SessionResponse'
+          headers:
+            Set-Cookie:
+              description: Opaque browser session credential; never log it.
+              schema:
+                type: string
+        '403':
+          description: 'OPERATION_FORBIDDEN: browser Origin not allowed'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/instruments:
+    get:
+      operationId: listInstruments
+      summary: List curated instruments
+      description: 'The only instruments Trace streams: TRACE_LIVE_SYMBOLS × TRACE_INTERVALS when live mode is on,
+        plus the synthetic DEMO/USD series (fixture mode) and the DEMO-STRESS/USD pipeline test. Items carry extension
+        fields (kind, availability, reason, streamed, defaultSeriesKey, sourceLabel); the response carries defaultSeriesKey.
+        One page (nextCursor null). 600 reads per minute per session.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      - apps/api/test/market.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        required: false
+        description: Case-insensitive filter on symbol or name.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 100
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstrumentsResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/instruments/search:
+    get:
+      operationId: searchInstruments
+      summary: Search Twelve Data symbols (informational)
+      description: Twelve Data symbol_search with show_plan. Cached 10 minutes per query; an uncached search costs
+        one credit, admitted by the server-wide credit governor. 20 per minute per session. Only curated symbols
+        are streamed (streamed true, seriesKey set); others are listed for information and never spend credits on
+        data.
+      tags:
+      - Market
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/market.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: q
+        in: query
+        required: true
+        description: 'Letters, digits, spaces and . / : & '' - only (trimmed).'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 40
+          pattern: ^[\p{L}\p{N} ./:&'-]+$
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InstrumentSearchResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/market/quote:
+    get:
+      operationId: readQuote
+      summary: Quote strip and market state for a served series
+      description: Twelve Data /quote (cached 60 s per symbol; stocks add a cached /market_state lookup). Synthetic
+        series get a quote computed from their own buffer, labelled synthetic. Prices stay decimal strings. Upstream
+        failure is status unavailable, not an HTTP error. 240 per minute per session.
+      tags:
+      - Market
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/market.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: seriesKey
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketQuoteResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: not a series this server serves'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/market/usage:
+    get:
+      operationId: readCreditUsage
+      summary: Twelve Data credit usage
+      description: Governor counters are free. The provider block calls /api_usage (one credit, cached 60 s); omit
+        it with provider=0. status unavailable when live mode is off or the provider call fails. 240 per minute
+        per session.
+      tags:
+      - Market
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/market.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: provider
+        in: query
+        required: false
+        schema:
+          type: string
+          enum:
+          - '0'
+          - '1'
+          - 'false'
+          - 'true'
+          default: '1'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MarketUsageResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/series:
+    get:
+      operationId: readSeries
+      summary: Read normalized series history
+      description: 'Bounded history, newest page first; beforeBarId pages backwards. A curated series is created
+        on first request (no other series ever is) and its first history load is awaited. Paging past the oldest
+        retained bar loads older provider history when possible. coverageReasons explains a short or final page
+        (OLDER_HISTORY_UNAVAILABLE, HISTORY_LIMIT_REACHED). 503 UPSTREAM_UNAVAILABLE when no bars are loaded: retryable
+        with Retry-After 30 while history is loading, not retryable when the Twelve Data key refuses the symbol.
+        600 reads per minute per session.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      - apps/api/test/market.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: seriesKey
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: beforeBarId
+        in: query
+        required: false
+        description: Return bars strictly older than this bar.
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          default: 1000
+      - name: cursor
+        in: query
+        required: false
+        description: 'Accepted but ignored: page with beforeBarId (nextCursor carries the value to use).'
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SeriesResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: not a series this server serves'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'UNSUPPORTED_OPERATION: beforeBarId is not in the retained history'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED; honour Retry-After. Read budget, or the Twelve Data credit budget for loads
+            that spend credits (a series not yet loaded, or older history): at most 4 per minute per session and per
+            address, 60 per day per session and 100 per day per address. Series already loaded are never counted.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '503':
+          description: 'UPSTREAM_UNAVAILABLE: no bars loaded yet (retryable) or symbol refused by the key (not retryable)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/investigations:
+    post:
+      operationId: createInvestigation
+      summary: Create a session-owned investigation
+      description: 'Creates the investigation at viewRevision 0 and its first immutable version. View rules: dataMode
+        snapshot needs snapshotId; dataMode scenario needs snapshotId and a scenarioEvaluationId that is an owned
+        next_close evaluation of that same snapshot; scenarioEvaluationId must be null otherwise. replay, comparison
+        and briefing are planned (422 FEATURE_NOT_ENABLED). Indicators sma, ema, rsi and bbands are accepted (at
+        most 5).'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvestigationCreateRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestigationResponse'
+        '400':
+          description: 'INVALID_REQUEST: schema, or scenario/snapshot mode without its required references, or scenarioEvaluationId
+            outside scenario mode'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 'OPERATION_FORBIDDEN: Origin not allowed or X-CSRF-Token missing/invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: a referenced snapshot, evaluation or evidence is not owned by this session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: UNSUPPORTED_OPERATION (unknown series; snapshot of another series; scenarioEvaluationId not
+            a next_close evaluation of view.snapshotId) or FEATURE_NOT_ENABLED (dataMode replay, viewMode comparison/briefing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: 120 writes per minute or 200 investigations per session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/investigations/{investigationId}:
+    get:
+      operationId: readInvestigation
+      summary: Read an owned investigation
+      description: Owner-checked; foreign ids are 404.
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: investigationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestigationResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    patch:
+      operationId: updateInvestigation
+      summary: Replace the typed view using optimistic concurrency
+      description: 'One transaction checks ownership and expectedViewRevision, advances the revision by exactly
+        one and appends the matching immutable version. A stale revision is 409 STALE_VIEW_REVISION with currentViewRevision,
+        never a merge. View rules: dataMode snapshot needs snapshotId; dataMode scenario needs snapshotId and a
+        scenarioEvaluationId that is an owned next_close evaluation of that same snapshot; scenarioEvaluationId
+        must be null otherwise. replay, comparison and briefing are planned (422 FEATURE_NOT_ENABLED). Indicators
+        sma, ema, rsi and bbands are accepted (at most 5).'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: investigationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InvestigationUpdateRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestigationResponse'
+        '400':
+          description: 'INVALID_REQUEST: schema, or scenario/snapshot mode without its required references, or scenarioEvaluationId
+            outside scenario mode'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 'OPERATION_FORBIDDEN: Origin not allowed or X-CSRF-Token missing/invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: a referenced snapshot, evaluation or evidence is not owned by this session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: UNSUPPORTED_OPERATION (unknown series; snapshot of another series; scenarioEvaluationId not
+            a next_close evaluation of view.snapshotId) or FEATURE_NOT_ENABLED (dataMode replay, viewMode comparison/briefing)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: 120 writes per minute or 200 investigations per session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: STALE_VIEW_REVISION (error.currentViewRevision is set)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/investigations/{investigationId}/snapshots:
+    post:
+      operationId: captureSnapshot
+      summary: Freeze the acknowledged data and view context
+      description: Owner checked; expectedViewRevision and seriesKey must match the investigation. Captures the
+        exact retained requestedDataRevision, or the current one when allowNewerRevision is true (capturedNewerRevision).
+        searchRange is required; every context range must name bars of that revision in order, end by cutoffAt when
+        one is given, and the union (warm-up included) is at most 5,000 bars. The synthetic stress-test series can
+        never be captured (422 UNSUPPORTED_OPERATION). The stored copy is a deep copy, never the live buffer.
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: investigationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SnapshotCaptureRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotCaptureResponse'
+        '400':
+          description: 'INVALID_REQUEST: schema or missing context.searchRange'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: OPERATION_FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: investigation, or series not loaded'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: STALE_VIEW_REVISION, or STALE_DATA_REVISION (retryable) when the revision aged out and allowNewerRevision
+            is false
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'UNSUPPORTED_OPERATION: series mismatch, stress-test series, context not in the revision
+            or past cutoffAt, or more than 5,000 bars; or the server reached its storage ceiling (TRACE_MAX_DB_MB,
+            database plus write-ahead log; not retryable), so new snapshots are paused while everything saved stays
+            readable'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: write budget; 300 snapshots per session (retryable false); or the per-address
+            budget for new saved data, shared with evaluations and counted across all sessions from one address: 600
+            snapshots per hour and 2,400 per day, and 1/16 of TRACE_MAX_DB_MB per hour (at least 8 MiB) and 1/8 per day
+            (at least 16 MiB) of new stored bytes. Honour Retry-After. Every capture stores a new snapshot, so a repeated
+            capture counts like any other.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/snapshots/{snapshotId}:
+    get:
+      operationId: readSnapshot
+      summary: Read snapshot metadata and bounded frozen bars
+      description: 'Pages the frozen bars with an opaque cursor. Share-readable: a ShareToken for the snapshot this
+        object belongs to is the only credential considered when presented; anything outside the share is a non-disclosing
+        404.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      - apps/api/test/shares.test.ts
+      security:
+      - SessionCookie: []
+      - ShareToken: []
+      parameters:
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5000
+          default: 1000
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SnapshotResponse'
+        '400':
+          description: 'INVALID_REQUEST: schema or invalid cursor'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/snapshots/{snapshotId}/describe:
+    get:
+      operationId: describeSnapshot
+      summary: Describe a frozen snapshot as engine facts
+      description: 'Same shape as GET /api/v1/agent/chart with source.mode snapshot and a snapshot block. 120 per
+        minute per owning session (share readers count against the sharer''s budget). Cache-Control private, no-store.
+        Share-readable: a ShareToken for the snapshot this object belongs to is the only credential considered when
+        presented; anything outside the share is a non-disclosing 404.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/agentApi.test.ts
+      - apps/api/test/shares.test.ts
+      security:
+      - SessionCookie: []
+      - ShareToken: []
+      parameters:
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: bars
+        in: query
+        required: false
+        description: Last N snapshot bars (default all).
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 5000
+      - name: indicators
+        in: query
+        required: false
+        description: Up to 5 of sma:N, ema:N, rsi:N, bb:N[:k]. Default sma:20,rsi:14; empty for none.
+        schema:
+          type: string
+          minLength: 0
+          maxLength: 200
+      - name: format
+        in: query
+        required: false
+        description: 'text returns the deterministic summary (also for Accept: text/plain without application/json).'
+        schema:
+          type: string
+          enum:
+          - json
+          - text
+      - name: compact
+        in: query
+        required: false
+        description: Omit bars and indicator series.
+        schema:
+          type: string
+          enum:
+          - 'true'
+          - 'false'
+          - '1'
+          - '0'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartDescription'
+            text/plain:
+              schema:
+                type: string
+        '400':
+          description: 'INVALID_REQUEST: bad parameter or unsupported indicator'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'UNSUPPORTED_OPERATION: the requested indicators over this many bars exceed the per-request
+            engine work budget (only thousands of bars with several heavy series, such as five Bollinger bands); the
+            message names the bars=N that fits'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED; honour Retry-After. Read budget, or the shared engine is busy (the server
+            bounds engine time across all callers; a cached description is still served)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/snapshots/{snapshotId}/verify:
+    post:
+      operationId: verifySnapshotIndicator
+      summary: Compare an indicator with Twelve Data's own endpoint
+      description: Recomputes sma, ema, rsi or bbands on the frozen bars and compares with Twelve Data /sma, /ema,
+        /rsi or /bbands for the same bars after checking that their OHLC equals ours exactly. One provider credit
+        per uncached check, admitted by the credit governor at background priority; uncached checks are capped per
+        session (10 per minute, 30 per day), per address (2 per minute, 30 per day) and per server (4 per minute, 120
+        per day). A check the governor holds back before any request is sent spends no credit and is not counted.
+        Completed results are cached per snapshot (cached true); upstream failures return status unavailable and
+        are not cached.
+      tags:
+      - Market
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/verify.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/VerifyResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: OPERATION_FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'UNSUPPORTED_OPERATION: the snapshot is not a Twelve Data series (synthetic)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED; honour Retry-After. The message names the exhausted budget (session, address
+            or server, per minute or per day); cached results are still served'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/snapshots/{snapshotId}/evaluate:
+    post:
+      operationId: evaluateSnapshot
+      summary: Evaluate a supported deterministic operation
+      description: 'Implemented kinds: query (sma_cross, return and prior_high_break families) and next_close (F09).
+        claim, sensitivity and comparison are planned and answer 422 FEATURE_NOT_ENABLED. Ownership is checked first.
+        The same snapshot, normalized operation and engine version reuse the stored result (same evaluationId and
+        evidence). A next_close assumption never enters bars, the snapshot or any series. POST does not edit the
+        workspace.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      - apps/api/test/evaluations.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: snapshotId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/EvaluationRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationResponse'
+        '400':
+          description: 'INVALID_REQUEST: unknown kind, schema, next_close anchor not in the snapshot or assumedNextClose
+            not greater than 0, invalid cursor'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: OPERATION_FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'UNSUPPORTED_OPERATION: query scope bars not in the snapshot or reversed; the rule would read
+            more bars (scope plus warm-up) than the per-request work budget allows, with the scope that fits in the
+            message; or the server reached its storage ceiling (not retryable). FEATURE_NOT_ENABLED: claim,
+            sensitivity, comparison'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: write budget; the shared engine is busy (Retry-After); the per-session caps on
+            stored evaluations or evidence (retryable false); or the per-address budget for new saved data, shared
+            with snapshots (1,200 evaluations per hour, 4,800 per day, plus the byte budget described under snapshot
+            capture). Repeating an earlier evaluation returns the stored result without engine work or new storage, so only the write budget applies to it.'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/evaluations/{evaluationId}:
+    get:
+      operationId: readEvaluation
+      summary: Read an owned immutable evaluation
+      description: 'New request envelope, unchanged stored identity and facts. limit/cursor page the evidence of
+        query evaluations. A share reaches an evaluation only when all its inputs are the shared snapshot. Saved
+        scenario views use scenarioEvaluationId pointing to a next_close evaluation. Share-readable: a ShareToken
+        for the snapshot this object belongs to is the only credential considered when presented; anything outside
+        the share is a non-disclosing 404.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      - apps/api/test/evaluations.test.ts
+      - apps/api/test/shares.test.ts
+      security:
+      - SessionCookie: []
+      - ShareToken: []
+      parameters:
+      - name: evaluationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      - name: cursor
+        in: query
+        required: false
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 256
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvaluationResponse'
+        '400':
+          description: 'INVALID_REQUEST: schema or invalid cursor'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/evaluations/{evaluationId}/outcomes:
+    get:
+      operationId: readEvaluationOutcomes
+      summary: Observed forward returns after each match
+      description: 'Implementation extension. For each stored match of a query evaluation, the observed return h
+        bars later inside the same frozen snapshot, plus per-horizon counts, median and mean. Recomputed on read
+        from immutable inputs. Not a forecast. A next_close evaluation is hypothetical and has no outcomes (422).
+        Share-readable: a ShareToken for the snapshot this object belongs to is the only credential considered when
+        presented; anything outside the share is a non-disclosing 404.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/evaluations.test.ts
+      security:
+      - SessionCookie: []
+      - ShareToken: []
+      parameters:
+      - name: evaluationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: horizons
+        in: query
+        required: false
+        description: 1 to 5 comma-separated horizons in bars, each 1..500; deduplicated and sorted. Default 5,10,20.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: ^\d{1,3}(,\d{1,3}){0,4}$
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/OutcomesResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'UNSUPPORTED_OPERATION: not a query evaluation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/evidence/{evidenceId}:
+    get:
+      operationId: readEvidence
+      summary: Read snapshot-bound exact operands
+      description: 'Immutable evidence record. Share-readable: a ShareToken for the snapshot this object belongs
+        to is the only credential considered when presented; anything outside the share is a non-disclosing 404.'
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      - apps/api/test/evaluations.test.ts
+      - apps/api/test/shares.test.ts
+      security:
+      - SessionCookie: []
+      - ShareToken: []
+      parameters:
+      - name: evidenceId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/EvidenceResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/interpret:
+    post:
+      operationId: interpretQuery
+      summary: Propose a supported query from language
+      description: Planned. The handler answers 422 FEATURE_NOT_ENABLED. Would not apply the proposed query.
+      tags:
+      - Extensions
+      x-implementation-status: planned
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterpretRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InterpretResponse'
+        '422':
+          description: 'FEATURE_NOT_ENABLED: planned, answered before any other check'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/agent/turns:
+    post:
+      operationId: runAgentTurn
+      summary: Run a bounded real agent tool loop (Ask Trace)
+      description: 'Binds, in order: owner, investigation, expectedViewRevision, a snapshot of that investigation,
+        the session''s AI provider/model/key (bring-your-own key or the operator''s shared key), then the budget
+        (TRACE_AI_TURNS_PER_HOUR per session, default 60). Tools offered: readSnapshot, readEvidence, evaluateRule
+        (sma_cross, return, prior_high_break) and evaluateNextClose; proposeView is never offered (F13 planned).
+        At most 3 tool calls, 45 s per turn, 20 s per provider step. Tools run through the same services; the model
+        does no arithmetic. Engine numbers are written as {{fact:<id>}} tokens and substituted by the service; other
+        numeric literals are checked (numberCheck). Provider failures are a 200 with status unavailable. The full
+        response is stored (agent_turns); no key or prompt is stored. A real provider turn has not been verified
+        yet (no key was available); tests use a scripted provider.'
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      - apps/api/test/ai.unit.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AgentTurnRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurnResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: OPERATION_FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: investigation or snapshot not owned, or snapshot of another investigation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: STALE_VIEW_REVISION (error.currentViewRevision is set)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'AI_NOT_CONFIGURED: no provider, key or model chosen'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: 30 per minute, or the per-hour turn budget (Retry-After 300)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    get:
+      operationId: listAgentTurns
+      summary: This session's recent turns for one investigation
+      description: Last 20 stored turns, oldest first, so a conversation can be restored exactly.
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      security:
+      - SessionCookie: []
+      parameters:
+      - name: investigationId
+        in: query
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AgentTurnListResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ai/settings:
+    get:
+      operationId: readAiSettings
+      summary: Read this session's AI provider choice
+      description: 'Never returns a key: only keyHint. Without a stored choice, the operator''s default shared provider
+        (TRACE_AI_DEFAULT_PROVIDER, else the first configured) is shown with keySource server, or none. 300 per
+        minute per session.'
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      security:
+      - SessionCookie: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSettingsResponse'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    put:
+      operationId: updateAiSettings
+      summary: Choose provider and model; store your own key
+      description: apiKey, when present, is sealed server-side per session and provider (AES-256-GCM, key derived
+        with HKDF-SHA256 from TRACE_SESSION_SECRET, AAD "<session>:<provider>") and only a hint is kept readable.
+        Omit apiKey to keep the stored key. keySource server needs an operator key for that provider. 30 per minute
+        per session.
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiSettingsUpdate'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSettingsResponse'
+        '400':
+          description: 'INVALID_REQUEST: schema, or keySource own with no key stored or supplied'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 'OPERATION_FORBIDDEN: Origin not allowed or X-CSRF-Token missing/invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'AI_NOT_CONFIGURED: keySource server without a shared key'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+    delete:
+      operationId: clearAiSettings
+      summary: Forget every stored key and the provider choice
+      description: Deletes this session's sealed keys and settings; returns the resulting view.
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiSettingsResponse'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 'OPERATION_FORBIDDEN: Origin not allowed or X-CSRF-Token missing/invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ai/models:
+    post:
+      operationId: listAiModels
+      summary: List models live from the provider for a key
+      description: Calls the provider with the supplied or stored key (15 s timeout). A key sent here is used once
+        and not stored. POST so the key never appears in a URL.
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiModelsRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiModelsResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 'OPERATION_FORBIDDEN: Origin not allowed or X-CSRF-Token missing/invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: AI_NOT_CONFIGURED (no usable key) or AI_KEY_REJECTED (key rejected or blocked)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: 20 provider probes per minute per session, or the provider''s own rate limit'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '502':
+          description: 'AI_PROVIDER_ERROR: timeout (retryable) or other provider failure; message is key-free'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/ai/test:
+    post:
+      operationId: testAiConnection
+      summary: Make one real tool-calling request to the provider
+      description: Provider-side failures are an answer (200, ok false, key-free message); only Trace's own validation
+        and configuration errors are 4xx. 15 s timeout.
+      tags:
+      - AI
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/ai.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiTestRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiTestResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: 'OPERATION_FORBIDDEN: Origin not allowed or X-CSRF-Token missing/invalid'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'AI_NOT_CONFIGURED: no usable key'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: 20 provider probes per minute per session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/agent/chart:
+    get:
+      operationId: describeChart
+      summary: The live chart as bars, indicators, engine facts and a summary
+      description: 'Public and read-only (ADR-22). Freezes the same buffer the browser streams at one dataRevision;
+        only series already loaded on the server are served and public calls never fetch from the provider or spend
+        credits. The stress-test series is never exposed. 60 requests per minute per address, shared with /api/v1/agent/instruments.
+        Cache-Control no-store. CORS: Access-Control-Allow-Origin * on every response (errors included); OPTIONS
+        preflight answers 204.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/agentApi.test.ts
+      - apps/api/test/mcp.test.ts
+      security: []
+      parameters:
+      - name: seriesKey
+        in: query
+        required: false
+        description: From /api/v1/agent/instruments; takes precedence.
+        schema:
+          $ref: '#/components/schemas/Id'
+      - name: symbol
+        in: query
+        required: false
+        description: e.g. BTC/USD (case-insensitive).
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 64
+      - name: interval
+        in: query
+        required: false
+        description: e.g. 1min.
+        schema:
+          type: string
+          minLength: 1
+          maxLength: 16
+      - name: bars
+        in: query
+        required: false
+        description: Most recent bars.
+        schema:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+      - name: indicators
+        in: query
+        required: false
+        description: Up to 5 of sma:N, ema:N, rsi:N, bb:N[:k] (N 2..500, RSI 2..100). Default sma:20,rsi:14; empty
+          for none.
+        schema:
+          type: string
+          minLength: 0
+          maxLength: 200
+      - name: format
+        in: query
+        required: false
+        description: 'text returns the deterministic summary (also for Accept: text/plain without application/json).'
+        schema:
+          type: string
+          enum:
+          - json
+          - text
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChartDescription'
+            text/plain:
+              schema:
+                type: string
+        '400':
+          description: 'INVALID_REQUEST: bad parameter or unsupported indicator'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: series not loaded (the message lists loaded series)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED; honour Retry-After. 60 per minute per address, or the shared engine is busy
+            (a repeated request is computed once per dataRevision and then served from cache)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/agent/instruments:
+    get:
+      operationId: listLoadedSeries
+      summary: Series currently loaded on this server
+      description: 'Public and read-only. Same 60-per-minute bucket as /api/v1/agent/chart. CORS: Access-Control-Allow-Origin
+        * on every response (errors included); OPTIONS preflight answers 204.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/agentApi.test.ts
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/LoadedSeriesResponse'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/investigations/{investigationId}/proposals:
+    post:
+      operationId: proposeInvestigation
+      summary: Create an unapplied allowlisted view proposal
+      description: Planned (F13). The handler answers 422 FEATURE_NOT_ENABLED.
+      tags:
+      - Extensions
+      x-implementation-status: planned
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: investigationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProposalRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProposalResponse'
+        '422':
+          description: 'FEATURE_NOT_ENABLED: planned, answered before any other check'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/proposals/{proposalId}/apply:
+    post:
+      operationId: applyProposal
+      summary: Apply a proposal against the current view revision
+      description: Planned (F13). The handler answers 422 FEATURE_NOT_ENABLED.
+      tags:
+      - Extensions
+      x-implementation-status: planned
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: proposalId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ApplyProposalRequest'
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InvestigationResponse'
+        '422':
+          description: 'FEATURE_NOT_ENABLED: planned, answered before any other check'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/investigations/{investigationId}/shares:
+    post:
+      operationId: createShare
+      summary: Create a read-only share link for one snapshot
+      description: Owner only. The snapshot must belong to this investigation. Returns a token shown once (only
+        its SHA-256 is stored) and a link <origin>/s#<token>. The link reads that snapshot, its evaluations and
+        evidence until it expires (60 s to 7 days, default 24 h) or is revoked. investigation_version and briefing_version
+        targets are planned (422 FEATURE_NOT_ENABLED). 30 per minute and at most 100 active links per session. Cache-Control
+        no-store.
+      tags:
+      - Sharing
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/shares.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: investigationId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+              - $ref: '#/components/schemas/ShareCreateRequest'
+              - $ref: '#/components/schemas/ShareCreateFlatRequest'
+      responses:
+        '201':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareCreateResponse'
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: OPERATION_FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: 'NOT_FOUND: investigation, or snapshot not owned / not of this investigation'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '422':
+          description: 'FEATURE_NOT_ENABLED: investigation_version or briefing_version target'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: 'RATE_LIMITED: 30 per minute, or 100 active links per session'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/shares/{shareId}:
+    delete:
+      operationId: revokeShare
+      summary: Revoke a share link
+      description: Owner only; idempotent (an already revoked link also answers 204). The token stops working at
+        once for REST and MCP.
+      tags:
+      - Sharing
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/shares.test.ts
+      security:
+      - SessionCookie: []
+        CsrfHeader: []
+      parameters:
+      - name: shareId
+        in: path
+        required: true
+        schema:
+          $ref: '#/components/schemas/Id'
+      responses:
+        '204':
+          description: Revoked
+        '400':
+          description: INVALID_REQUEST
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '401':
+          description: AUTH_REQUIRED
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '403':
+          description: OPERATION_FORBIDDEN
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/shares/resolve:
+    get:
+      operationId: resolveShare
+      summary: What a share token grants
+      description: 'Send the token as Authorization: Bearer tsh_…. 120 per minute per share. Cache-Control private,
+        no-store.'
+      tags:
+      - Sharing
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/shares.test.ts
+      - apps/api/test/agentApi.test.ts
+      security:
+      - ShareToken: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ShareResolveResponse'
+        '401':
+          description: 'AUTH_REQUIRED: no token, or invalid, expired or revoked'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '404':
+          description: NOT_FOUND (unknown and foreign objects are indistinguishable)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          description: RATE_LIMITED; honour Retry-After
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        default:
+          description: Structured failure; see status-code rules in API.md
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /api/v1/time:
+    get:
+      operationId: serverTime
+      summary: 'Extension: server clock for the exchange→screen latency meter'
+      responses:
+        '200':
+          description: Server time in milliseconds since the Unix epoch (Cache-Control no-store).
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [serverTime]
+                properties:
+                  serverTime: {type: integer, minimum: 0}
+  /api/v1/live-links:
+    post:
+      operationId: createLiveLink
+      summary: 'Extension (Agent Pen): create a private live link for this session'
+      description: In memory only (a restart ends every link). 12 h expiry; at most 3 per session (the oldest is ended),
+        500 in total. The token is a capability for this person's chart; it is redacted from logs.
+      responses:
+        '201':
+          description: Link created.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [id, token, mcpUrl, expiresAt]
+                properties:
+                  id: {type: string, pattern: '^lnk_'}
+                  token: {type: string, pattern: '^tlv_'}
+                  mcpUrl: {type: string, format: uri}
+                  expiresAt: {type: string, format: date-time}
+  /api/v1/live-links/{id}:
+    delete:
+      operationId: endLiveLink
+      summary: 'Extension (Agent Pen): end a link; connected agents get 401 from then on'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Ended.}
+        '404': {description: No such link for this session (does not reveal links of other sessions).}
+  /api/v1/live-links/{id}/view:
+    put:
+      operationId: publishLiveView
+      summary: 'Extension (Agent Pen): the browser publishes what the person sees'
+      description: 'Strict body: seriesKey, symbol, interval, provider, visible {fromBarId, toBarId, count} | null, latest bar | null,
+        summary ≤ 400, indicators, drawings (≤ 40 lines of ≤ 300), marks, alerts, echoes, applied. 240 per minute.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '204': {description: Stored.}
+        '400': {description: Malformed view.}
+        '404': {description: No such link for this session.}
+  /api/v1/live-links/{id}/agent-view:
+    get:
+      operationId: readAgentView
+      summary: 'Extension (Agent Pen): exactly what get_view returns, plus the activity log'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200': {description: 'text, structured view, activity, lastAgentAt, expiresAt.'}
+        '404': {description: No such link for this session.}
+  /api/v1/live-links/{id}/events:
+    get:
+      operationId: liveLinkEvents
+      summary: 'Extension (Agent Pen): Server-Sent Events to the browser'
+      description: 'Events: draw (drawings to show, by: agent), actions (chart changes), activity, ended. A ping every 20 s; retry 3000.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+      responses:
+        '200':
+          description: Event stream.
+          content:
+            text/event-stream: {}
+        '404': {description: No such link for this session.}
+  /mcp:
+    post:
+      operationId: mcp
+      summary: MCP endpoint (Streamable HTTP, stateless, JSON responses)
+      description: 'JSON-RPC 2.0; one message per request. initialize (protocol versions 2025-11-25, 2025-06-18
+        default, 2025-03-26, 2024-11-05), ping, tools/list, tools/call; notifications and client responses answer
+        202. Public tools (read-only, annotations readOnlyHint): list_instruments, describe_chart {seriesKey | symbol
+        + interval, bars ≤ 200, indicators}, get_bars {…, limit ≤ 200, beforeBarId}, evaluate_sma_cross {…, period
+        2..500, direction up|down, bars ≤ 200; computed on a frozen copy and not stored}, next_close_threshold {…,
+        period}, find_echoes {…, window 10..120, horizon 3..120; settled bars only; "History, not a forecast."}.
+        With a share token, also read_snapshot {includeBars, indicators} and read_evidence {evidenceId}. With an Agent
+        Pen token (?live=tlv_… or header X-Trace-Live), also get_view, draw {drawings ≤ 8; bars as ids, last, last-N,
+        last+N}, clear_drawings and control_chart {actions ≤ 4}; an unknown or ended token answers 401.
+        Results carry a text summary plus structuredContent with exact operands, dataRevision and contentHash. Always
+        on: TRACE_ENABLE_MCP is parsed but not consulted. Only already-loaded series; no upstream credit spend.
+        120 requests per minute per address. A browser Origin must be allowed. No OAuth: the /.well-known/oauth-*
+        and openid-configuration probes answer 404.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/mcp.test.ts
+      - apps/api/test/agentApi.test.ts
+      - apps/api/test/shares.test.ts
+      security:
+      - {}
+      - ShareToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/JsonRpcRequest'
+      responses:
+        '200':
+          description: JSON-RPC response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+        '202':
+          description: Notification or client response accepted (no body)
+        '400':
+          description: Parse error, batch, invalid JSON-RPC message, or unsupported MCP-Protocol-Version header
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+        '401':
+          description: 'Share token invalid, expired or revoked (WWW-Authenticate: Bearer)'
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+        '403':
+          description: Origin not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+        '413':
+          description: Request body too large
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+        '429':
+          description: Rate limited (Retry-After 60)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+    get:
+      operationId: mcpGetNotAllowed
+      summary: No SSE stream
+      description: 'Stateless endpoint: GET and DELETE answer 405 with Allow: POST.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      security: []
+      responses:
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+    delete:
+      operationId: mcpDeleteNotAllowed
+      summary: No MCP sessions
+      description: 'Stateless endpoint: there is no session to delete; answers 405 with Allow: POST.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      security: []
+      responses:
+        '405':
+          description: Method not allowed
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JsonRpcResponse'
+  /llms.txt:
+    get:
+      operationId: llmsTxt
+      summary: Agent guide
+      description: 'Agent guide in Markdown: series loaded now, chart API examples, MCP setup, semantics and share-link
+        use. Public, Cache-Control public max-age=300, CORS *. Not rate-limited.'
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/agentApi.test.ts
+      security: []
+      responses:
+        '200':
+          description: Markdown text
+          content:
+            text/plain:
+              schema:
+                type: string
+  /.well-known/llms.txt:
+    get:
+      operationId: llmsTxtWellKnown
+      summary: Agent guide (well-known path)
+      description: Same document as /llms.txt.
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/agentApi.test.ts
+      security: []
+      responses:
+        '200':
+          description: Markdown text
+          content:
+            text/plain:
+              schema:
+                type: string
+  /api/v1/openapi.json:
+    get:
+      operationId: agentOpenApi
+      summary: Agent-facing OpenAPI 3.1 subset served by the API
+      description: Generated at runtime by apps/api/src/agentDocs.ts. Covers the public agent API, snapshot describe,
+        share resolve, /mcp and /llms.txt only; this file is the full contract. Public, Cache-Control public max-age=300,
+        CORS *.
+      tags:
+      - Agent
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/agentApi.test.ts
+      security: []
+      responses:
+        '200':
+          description: OpenAPI document
+          content:
+            application/json:
+              schema:
+                type: object
+  /healthz:
+    get:
+      operationId: health
+      summary: Process health
+      description: Always 200 while the process serves requests.
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /readyz:
+    get:
+      operationId: readiness
+      summary: Database and market registry readiness
+      description: 200 with status ok when the database answers and the market registry is ready; otherwise 503
+        with status not_ready.
+      tags:
+      - Core
+      x-implementation-status: implemented
+      x-automated-tests:
+      - apps/api/test/api.test.ts
+      security: []
+      responses:
+        '200':
+          description: Successful response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: Not ready
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+components:
+  securitySchemes:
+    SessionCookie:
+      type: apiKey
+      in: cookie
+      name: trace_session
+      description: Opaque anonymous browser-session authority (HttpOnly, SameSite=Lax, 7 days; Secure when the public
+        origin is HTTPS). Object ownership is still checked on every lookup.
+    CsrfHeader:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
+      description: Required with the cookie for every POST/PUT/PATCH/DELETE after bootstrap; a browser Origin must
+        also be allowed.
+    ShareToken:
+      type: http
+      scheme: bearer
+      description: Read-only share token (prefix tsh_) for one frozen snapshot, its evaluations and evidence. Accepted
+        only on the share-readable GET routes and by POST /mcp; it never reaches investigations, other snapshots
+        or any mutation. Only its SHA-256 is stored.
+  schemas:
+    Id:
+      type: string
+      pattern: ^[A-Za-z0-9][A-Za-z0-9._:-]{0,127}$
+      maxLength: 128
+    Decimal:
+      type: string
+      pattern: ^-?(0|[1-9][0-9]*)(\.[0-9]+)?$
+      maxLength: 64
+    NonnegativeDecimal:
+      type: string
+      pattern: ^(0|[1-9][0-9]*)(\.[0-9]+)?$
+      maxLength: 64
+    BarRange:
+      type: object
+      additionalProperties: false
+      properties:
+        fromBarId:
+          $ref: '#/components/schemas/Id'
+        toBarId:
+          $ref: '#/components/schemas/Id'
+      required:
+      - fromBarId
+      - toBarId
+    BarTime:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: instant
+          timestamp: &id001
+            type: string
+            format: date-time
+        required:
+        - kind
+        - timestamp
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: session_date
+          date:
+            type: string
+            format: date
+        required:
+        - kind
+        - date
+    SeriesIdentity:
+      type: object
+      additionalProperties: false
+      properties:
+        seriesKey:
+          $ref: '#/components/schemas/Id'
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 64
+        symbol:
+          type: string
+          minLength: 1
+          maxLength: 64
+        venue:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 64
+          - type: 'null'
+        assetType:
+          type: string
+          minLength: 1
+          maxLength: 32
+        currency:
+          type: string
+          minLength: 1
+          maxLength: 12
+        exchangeTimezone:
+          type: string
+          minLength: 1
+          maxLength: 64
+        interval:
+          type: string
+          minLength: 1
+          maxLength: 16
+        sessionPolicy:
+          type: string
+          minLength: 1
+          maxLength: 32
+        adjustment:
+          type: string
+          minLength: 1
+          maxLength: 32
+        priceBasis:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+      - seriesKey
+      - provider
+      - symbol
+      - venue
+      - assetType
+      - currency
+      - exchangeTimezone
+      - interval
+      - sessionPolicy
+      - adjustment
+      - priceBasis
+    BarQuality:
+      type: object
+      additionalProperties: false
+      properties:
+        phase:
+          type: string
+          enum:
+          - forming
+          - interval_ended
+          - unknown
+        observedCoverage:
+          type: string
+          enum:
+          - partial
+          - continuous_connection
+          - gap
+          - unknown
+        reconciliation:
+          type: string
+          enum:
+          - pending
+          - provider_reconciled
+        reasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+      required:
+      - phase
+      - observedCoverage
+      - reconciliation
+      - reasons
+    Bar:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        time:
+          $ref: '#/components/schemas/BarTime'
+        endAt:
+          anyOf:
+          - *id001
+          - type: 'null'
+        open:
+          $ref: '#/components/schemas/Decimal'
+        high:
+          $ref: '#/components/schemas/Decimal'
+        low:
+          $ref: '#/components/schemas/Decimal'
+        close:
+          $ref: '#/components/schemas/Decimal'
+        volume:
+          anyOf:
+          - $ref: '#/components/schemas/NonnegativeDecimal'
+          - type: 'null'
+        volumeMeaning:
+          type: string
+          enum:
+          - interval
+          - unavailable
+        origin:
+          type: string
+          enum:
+          - provider_history
+          - stream_aggregate
+        quality:
+          $ref: '#/components/schemas/BarQuality'
+      required:
+      - id
+      - time
+      - endAt
+      - open
+      - high
+      - low
+      - close
+      - volume
+      - volumeMeaning
+      - origin
+      - quality
+    ReturnQuery:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: return
+        intervals:
+          type: integer
+          minimum: 1
+          maximum: 500
+        direction:
+          type: string
+          enum:
+          - up
+          - down
+        thresholdPct:
+          $ref: '#/components/schemas/NonnegativeDecimal'
+      required:
+      - kind
+      - intervals
+      - direction
+      - thresholdPct
+    SmaCrossQuery:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: sma_cross
+        period:
+          type: integer
+          minimum: 2
+          maximum: 500
+        direction:
+          type: string
+          enum:
+          - up
+          - down
+      required:
+      - kind
+      - period
+      - direction
+    PriorHighQuery:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: prior_high_break
+        lookback:
+          type: integer
+          minimum: 1
+          maximum: 500
+      required:
+      - kind
+      - lookback
+    Query:
+      oneOf:
+      - $ref: '#/components/schemas/ReturnQuery'
+      - $ref: '#/components/schemas/SmaCrossQuery'
+      - $ref: '#/components/schemas/PriorHighQuery'
+    Policy:
+      type: object
+      additionalProperties: false
+      properties:
+        barPolicy:
+          type: string
+          enum:
+          - ended_provider_reconciled
+          - allow_provisional
+        gapPolicy:
+          type: string
+          enum:
+          - require_covered_window
+          - available_bars
+      required:
+      - barPolicy
+      - gapPolicy
+    Indicator:
+      description: Indicator drawn on the chart and saved with the view. sma is the original contract; ema, rsi
+        and bbands are implementation extensions (2026-12-12).
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: sma
+          period:
+            type: integer
+            minimum: 2
+            maximum: 500
+        required:
+        - kind
+        - period
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: ema
+          period:
+            type: integer
+            minimum: 2
+            maximum: 500
+        required:
+        - kind
+        - period
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: rsi
+          period:
+            type: integer
+            minimum: 2
+            maximum: 100
+        required:
+        - kind
+        - period
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: bbands
+          period:
+            type: integer
+            minimum: 2
+            maximum: 500
+          k:
+            $ref: '#/components/schemas/NonnegativeDecimal'
+        required:
+        - kind
+        - period
+        - k
+    Episode:
+      type: object
+      additionalProperties: false
+      properties:
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        anchorBarId:
+          $ref: '#/components/schemas/Id'
+      required:
+      - snapshotId
+      - anchorBarId
+    ReplayContext:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - historical_current_revision
+          - recorded_observations
+        cutoffAt: *id001
+      required:
+      - kind
+      - cutoffAt
+    ViewContext:
+      type: object
+      additionalProperties: false
+      properties:
+        visibleRange:
+          anyOf:
+          - $ref: '#/components/schemas/BarRange'
+          - type: 'null'
+        selectedRange:
+          anyOf:
+          - $ref: '#/components/schemas/BarRange'
+          - type: 'null'
+        searchRange:
+          anyOf:
+          - $ref: '#/components/schemas/BarRange'
+          - type: 'null'
+        warmupRange:
+          anyOf:
+          - $ref: '#/components/schemas/BarRange'
+          - type: 'null'
+      required:
+      - visibleRange
+      - selectedRange
+      - searchRange
+      - warmupRange
+    Widget:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: price
+          snapshotId:
+            $ref: '#/components/schemas/Id'
+          range:
+            $ref: '#/components/schemas/BarRange'
+        required:
+        - kind
+        - snapshotId
+        - range
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: evidence
+          evidenceIds:
+            type: array
+            items:
+              $ref: '#/components/schemas/Id'
+            minItems: 1
+            maxItems: 20
+        required:
+        - kind
+        - evidenceIds
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: comparison
+          evaluationId:
+            $ref: '#/components/schemas/Id'
+        required:
+        - kind
+        - evaluationId
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: sensitivity
+          evaluationId:
+            $ref: '#/components/schemas/Id'
+        required:
+        - kind
+        - evaluationId
+    ViewDocument:
+      type: object
+      additionalProperties: false
+      properties:
+        seriesKey:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        dataMode:
+          type: string
+          enum:
+          - live
+          - snapshot
+          - replay
+          - scenario
+          description: replay is planned (422 FEATURE_NOT_ENABLED). snapshot needs snapshotId. scenario needs snapshotId
+            and a scenarioEvaluationId that is an owned next_close evaluation of that same snapshot.
+        viewMode:
+          type: string
+          enum:
+          - chart
+          - comparison
+          - briefing
+          description: Only chart is enabled; comparison and briefing answer 422 FEATURE_NOT_ENABLED.
+        followLatest:
+          type: boolean
+        context:
+          $ref: '#/components/schemas/ViewContext'
+        query:
+          anyOf:
+          - $ref: '#/components/schemas/Query'
+          - type: 'null'
+        indicators:
+          type: array
+          items:
+            $ref: '#/components/schemas/Indicator'
+          minItems: 0
+          maxItems: 5
+        selectedEvidenceIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 20
+        snapshotId:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        scenarioEvaluationId:
+          description: Must be null unless dataMode is scenario (400 INVALID_REQUEST otherwise).
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        replay:
+          anyOf:
+          - $ref: '#/components/schemas/ReplayContext'
+          - type: 'null'
+        comparisonEpisodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Episode'
+          minItems: 0
+          maxItems: 3
+        widgets:
+          type: array
+          items:
+            $ref: '#/components/schemas/Widget'
+          minItems: 0
+          maxItems: 3
+      required:
+      - seriesKey
+      - dataMode
+      - viewMode
+      - followLatest
+      - context
+      - query
+      - indicators
+      - selectedEvidenceIds
+      - snapshotId
+      - scenarioEvaluationId
+      - replay
+      - comparisonEpisodes
+      - widgets
+    InvestigationCreateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        view:
+          $ref: '#/components/schemas/ViewDocument'
+      required:
+      - title
+      - view
+    Investigation:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        viewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        view:
+          $ref: '#/components/schemas/ViewDocument'
+        createdAt: *id001
+        updatedAt: *id001
+      required:
+      - id
+      - title
+      - viewRevision
+      - view
+      - createdAt
+      - updatedAt
+    InvestigationResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        investigation:
+          $ref: '#/components/schemas/Investigation'
+      required:
+      - requestId
+      - investigation
+    InvestigationUpdateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        title:
+          type: string
+          minLength: 1
+          maxLength: 100
+        view:
+          $ref: '#/components/schemas/ViewDocument'
+      required:
+      - expectedViewRevision
+      - view
+    SnapshotCaptureRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        seriesKey:
+          $ref: '#/components/schemas/Id'
+        requestedDataRevision:
+          $ref: '#/components/schemas/Id'
+        allowNewerRevision:
+          type: boolean
+          default: false
+        context:
+          $ref: '#/components/schemas/ViewContext'
+        policy:
+          $ref: '#/components/schemas/Policy'
+        cutoffAt:
+          anyOf:
+          - *id001
+          - type: 'null'
+      required:
+      - expectedViewRevision
+      - seriesKey
+      - requestedDataRevision
+      - context
+      - policy
+      - cutoffAt
+    Snapshot:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        investigationId:
+          $ref: '#/components/schemas/Id'
+        viewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        series:
+          $ref: '#/components/schemas/SeriesIdentity'
+        dataRevision:
+          $ref: '#/components/schemas/Id'
+        engineVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        capturedAt: *id001
+        cutoffAt:
+          anyOf:
+          - *id001
+          - type: 'null'
+        context:
+          $ref: '#/components/schemas/ViewContext'
+        policy:
+          $ref: '#/components/schemas/Policy'
+        contentHash: &id002
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        barCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+      required:
+      - id
+      - investigationId
+      - viewRevision
+      - series
+      - dataRevision
+      - engineVersion
+      - capturedAt
+      - cutoffAt
+      - context
+      - policy
+      - contentHash
+      - barCount
+    SnapshotCaptureResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        capturedNewerRevision:
+          type: boolean
+        snapshot:
+          $ref: '#/components/schemas/Snapshot'
+      required:
+      - requestId
+      - capturedNewerRevision
+      - snapshot
+    SnapshotResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        snapshot:
+          $ref: '#/components/schemas/Snapshot'
+        bars:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bar'
+          minItems: 0
+          maxItems: 5000
+        nextCursor:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 256
+          - type: 'null'
+      required:
+      - requestId
+      - snapshot
+      - bars
+      - nextCursor
+    SeriesResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        series:
+          $ref: '#/components/schemas/SeriesIdentity'
+        dataRevision:
+          $ref: '#/components/schemas/Id'
+        bars:
+          type: array
+          items:
+            $ref: '#/components/schemas/Bar'
+          minItems: 0
+          maxItems: 5000
+        nextCursor:
+          description: Id of the oldest bar on this page when older retained bars exist; pass it as beforeBarId
+            to page backwards. Null at the start of the retained history.
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 256
+          - type: 'null'
+        coverageReasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+          description: 'OLDER_HISTORY_UNAVAILABLE: paging past the oldest retained bar tried to load older provider
+            history and could not (credit budget or upstream failure); the page holds only retained bars. HISTORY_LIMIT_REACHED:
+            the page starts at the oldest retained bar and no older history can be loaded (synthetic series, provider
+            history exhausted, or the 5,000-bar buffer is full).'
+      required:
+      - requestId
+      - series
+      - dataRevision
+      - bars
+      - nextCursor
+      - coverageReasons
+    Instrument:
+      type: object
+      additionalProperties: false
+      properties:
+        symbol:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        venue:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 64
+          - type: 'null'
+        assetType:
+          type: string
+          minLength: 1
+          maxLength: 32
+        currency:
+          type: string
+          minLength: 1
+          maxLength: 12
+        seriesOptions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SeriesIdentity'
+          minItems: 1
+          maxItems: 10
+        kind:
+          type: string
+          enum:
+          - live
+          - fixture
+          - stress
+          description: live = Twelve Data; fixture = synthetic DEMO/USD; stress = synthetic DEMO-STRESS/USD pipeline
+            test (never capturable).
+        availability:
+          type: string
+          enum:
+          - unknown
+          - available
+          - unavailable
+          description: Whether the server key can load this symbol; unknown until the first history load or probe.
+        reason:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 500
+          - type: 'null'
+        streamed:
+          const: true
+          description: Every listed instrument is streamed by Trace.
+        defaultSeriesKey:
+          $ref: '#/components/schemas/Id'
+        sourceLabel:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: '''Twelve Data'', ''Synthetic'' or ''Synthetic · stress test''.'
+      required:
+      - symbol
+      - name
+      - venue
+      - assetType
+      - currency
+      - seriesOptions
+      - kind
+      - availability
+      - reason
+      - streamed
+      - defaultSeriesKey
+      - sourceLabel
+      description: Curated instrument. kind, availability, reason, streamed, defaultSeriesKey and sourceLabel are
+        implementation extensions (market/registry.ts InstrumentItem).
+    InstrumentsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/Instrument'
+          minItems: 0
+          maxItems: 100
+        nextCursor:
+          description: 'Always null: the curated list is one page.'
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 256
+          - type: 'null'
+        defaultSeriesKey:
+          description: Series a new session should open (extension).
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+      required:
+      - requestId
+      - items
+      - nextCursor
+      - defaultSeriesKey
+    Operand:
+      type: object
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          maxLength: 64
+        value:
+          $ref: '#/components/schemas/Decimal'
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 32
+      required:
+      - name
+      - value
+      - unit
+    Evidence:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        queryHash: *id002
+        status:
+          type: string
+          enum:
+          - match
+          - no_match
+          - insufficient_data
+          - unavailable
+        inputBarIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 1000
+        operands:
+          type: array
+          items:
+            $ref: '#/components/schemas/Operand'
+          minItems: 0
+          maxItems: 20
+        formulaId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        result:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              value:
+                $ref: '#/components/schemas/Decimal'
+              unit:
+                type: string
+                minLength: 1
+                maxLength: 32
+            required:
+            - value
+            - unit
+          - type: 'null'
+        reasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+      required:
+      - id
+      - snapshotId
+      - queryHash
+      - status
+      - inputBarIds
+      - operands
+      - formulaId
+      - result
+      - reasons
+    EvidenceResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        evidence:
+          $ref: '#/components/schemas/Evidence'
+      required:
+      - requestId
+      - evidence
+    QueryEvaluationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: query
+        query:
+          $ref: '#/components/schemas/Query'
+        scope:
+          $ref: '#/components/schemas/BarRange'
+        barPolicy: &id003
+          type: string
+          enum:
+          - ended_provider_reconciled
+          - allow_provisional
+          default: ended_provider_reconciled
+        gapPolicy: &id004
+          type: string
+          enum:
+          - require_covered_window
+          - available_bars
+          default: require_covered_window
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 200
+          default: 100
+        cursor:
+          type: string
+          minLength: 1
+          maxLength: 256
+      required:
+      - kind
+      - query
+      - scope
+    ClaimSpec:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: all_closes_above_sma
+        period:
+          type: integer
+          minimum: 2
+          maximum: 500
+      required:
+      - kind
+      - period
+    ClaimEvaluationRequest:
+      description: Planned extension; the API answers 422 FEATURE_NOT_ENABLED.
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: claim
+        claim:
+          $ref: '#/components/schemas/ClaimSpec'
+        scope:
+          $ref: '#/components/schemas/BarRange'
+        barPolicy: *id003
+        gapPolicy: *id004
+      required:
+      - kind
+      - claim
+      - scope
+    NextCloseEvaluationRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: next_close
+        anchorBarId:
+          $ref: '#/components/schemas/Id'
+        period:
+          type: integer
+          minimum: 2
+          maximum: 500
+        assumedNextClose:
+          $ref: '#/components/schemas/Decimal'
+        barPolicy:
+          const: ended_provider_reconciled
+          default: ended_provider_reconciled
+        gapPolicy: *id004
+      required:
+      - kind
+      - anchorBarId
+      - period
+      - assumedNextClose
+    SensitivityEvaluationRequest:
+      description: Planned extension; the API answers 422 FEATURE_NOT_ENABLED.
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: sensitivity
+        endpointBarId:
+          $ref: '#/components/schemas/Id'
+        thresholdsPct:
+          type: array
+          items:
+            $ref: '#/components/schemas/NonnegativeDecimal'
+          minItems: 1
+          maxItems: 5
+        lookbacks:
+          type: array
+          items:
+            type: integer
+            minimum: 1
+            maximum: 500
+          minItems: 1
+          maxItems: 5
+        barPolicy: *id003
+        gapPolicy: *id004
+      required:
+      - kind
+      - endpointBarId
+      - thresholdsPct
+      - lookbacks
+    ComparisonEvaluationRequest:
+      description: Planned extension; the API answers 422 FEATURE_NOT_ENABLED.
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          const: comparison
+        episodes:
+          type: array
+          items:
+            $ref: '#/components/schemas/Episode'
+          minItems: 2
+          maxItems: 3
+        beforeBars:
+          type: integer
+          minimum: 0
+          maximum: 500
+        afterBars:
+          type: integer
+          minimum: 0
+          maximum: 500
+        barPolicy: *id003
+        gapPolicy: *id004
+      required:
+      - kind
+      - episodes
+      - beforeBars
+      - afterBars
+    EvaluationRequest:
+      oneOf:
+      - $ref: '#/components/schemas/QueryEvaluationRequest'
+      - $ref: '#/components/schemas/ClaimEvaluationRequest'
+      - $ref: '#/components/schemas/NextCloseEvaluationRequest'
+      - $ref: '#/components/schemas/SensitivityEvaluationRequest'
+      - $ref: '#/components/schemas/ComparisonEvaluationRequest'
+    ScenarioResult:
+      type: object
+      additionalProperties: false
+      properties:
+        baseSnapshotId:
+          $ref: '#/components/schemas/Id'
+        anchorBarId:
+          $ref: '#/components/schemas/Id'
+        period:
+          type: integer
+          minimum: 2
+          maximum: 500
+        assumedNextClose:
+          $ref: '#/components/schemas/Decimal'
+        previousClose:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        previousSma:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        precedingSum:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        boundary:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        hypotheticalSma:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        positionVsSma:
+          type: string
+          enum:
+          - above
+          - at
+          - below
+          - insufficient_data
+          - unavailable
+        nextAboveSma:
+          type: string
+          enum:
+          - match
+          - no_match
+          - insufficient_data
+          - unavailable
+        newUpwardCross:
+          type: string
+          enum:
+          - match
+          - no_match
+          - insufficient_data
+          - unavailable
+        inputBarIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 501
+        reasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+      required:
+      - baseSnapshotId
+      - anchorBarId
+      - period
+      - assumedNextClose
+      - previousClose
+      - previousSma
+      - precedingSum
+      - boundary
+      - hypotheticalSma
+      - positionVsSma
+      - nextAboveSma
+      - newUpwardCross
+      - inputBarIds
+      - reasons
+    ClaimResult:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - supported
+          - contradicted
+          - insufficient_data
+          - unavailable
+        evaluatedCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        unknownCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        counterexampleBarIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 200
+        reasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+      required:
+      - status
+      - evaluatedCount
+      - unknownCount
+      - counterexampleBarIds
+      - reasons
+    SensitivityCell:
+      type: object
+      additionalProperties: false
+      properties:
+        lookback:
+          type: integer
+          minimum: 1
+          maximum: 500
+        thresholdPct:
+          $ref: '#/components/schemas/NonnegativeDecimal'
+        status:
+          type: string
+          enum:
+          - match
+          - no_match
+          - insufficient_data
+          - unavailable
+        evidenceId:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+      required:
+      - lookback
+      - thresholdPct
+      - status
+      - evidenceId
+    SensitivityResult:
+      type: object
+      additionalProperties: false
+      properties:
+        endpointBarId:
+          $ref: '#/components/schemas/Id'
+        cells:
+          type: array
+          items:
+            $ref: '#/components/schemas/SensitivityCell'
+          minItems: 1
+          maxItems: 25
+        matchingSettings:
+          type: integer
+          minimum: 0
+          maximum: 25
+        testedSettings:
+          type: integer
+          minimum: 1
+          maximum: 25
+      required:
+      - endpointBarId
+      - cells
+      - matchingSettings
+      - testedSettings
+    ComparisonPoint:
+      type: object
+      additionalProperties: false
+      properties:
+        offsetBars:
+          type: integer
+          minimum: -500
+          maximum: 500
+        barId:
+          $ref: '#/components/schemas/Id'
+        time:
+          $ref: '#/components/schemas/BarTime'
+        changePct:
+          $ref: '#/components/schemas/Decimal'
+      required:
+      - offsetBars
+      - barId
+      - time
+      - changePct
+    ComparisonPath:
+      type: object
+      additionalProperties: false
+      properties:
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        anchorBarId:
+          $ref: '#/components/schemas/Id'
+        points:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparisonPoint'
+          minItems: 0
+          maxItems: 1001
+        gapOffsets:
+          type: array
+          items:
+            type: integer
+            minimum: -500
+            maximum: 500
+          minItems: 0
+          maxItems: 1001
+        reasons:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+      required:
+      - snapshotId
+      - anchorBarId
+      - points
+      - gapOffsets
+      - reasons
+    ComparisonResult:
+      type: object
+      additionalProperties: false
+      properties:
+        anchorMode:
+          const: detection_close
+        normalization:
+          const: percent_change_from_anchor
+        paths:
+          type: array
+          items:
+            $ref: '#/components/schemas/ComparisonPath'
+          minItems: 2
+          maxItems: 3
+      required:
+      - anchorMode
+      - normalization
+      - paths
+    QueryEvaluationResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: &id005
+          $ref: '#/components/schemas/Id'
+        evaluationId: &id006
+          $ref: '#/components/schemas/Id'
+        snapshotId: &id007
+          $ref: '#/components/schemas/Id'
+        dataRevision: &id008
+          $ref: '#/components/schemas/Id'
+        engineVersion: &id009
+          type: string
+          minLength: 1
+          maxLength: 64
+        queryHash: *id002
+        status: &id010
+          type: string
+          enum:
+          - complete
+          - partial
+          - insufficient_data
+          - unavailable
+        policy: &id011
+          $ref: '#/components/schemas/Policy'
+        evidence: &id012
+          type: array
+          items:
+            $ref: '#/components/schemas/Evidence'
+          minItems: 0
+          maxItems: 200
+        reasons: &id013
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 64
+          minItems: 0
+          maxItems: 20
+        operation:
+          const: query
+        matches:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 200
+        nextCursor:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 256
+          - type: 'null'
+        summary:
+          description: Optional counts over the whole scope (not just this page). Implementation extension, added
+            2026-12-12.
+          type: object
+          additionalProperties: false
+          properties:
+            endpoints:
+              type: integer
+              minimum: 0
+            evaluated:
+              type: integer
+              minimum: 0
+            matches:
+              type: integer
+              minimum: 0
+            noMatch:
+              type: integer
+              minimum: 0
+            insufficient:
+              type: integer
+              minimum: 0
+            unavailable:
+              type: integer
+              minimum: 0
+          required:
+          - endpoints
+          - evaluated
+          - matches
+          - noMatch
+          - insufficient
+          - unavailable
+      required:
+      - requestId
+      - evaluationId
+      - snapshotId
+      - dataRevision
+      - engineVersion
+      - queryHash
+      - status
+      - policy
+      - evidence
+      - reasons
+      - operation
+      - matches
+      - nextCursor
+    ClaimEvaluationResponse:
+      description: Planned extension; the API answers 422 FEATURE_NOT_ENABLED.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: *id005
+        evaluationId: *id006
+        snapshotId: *id007
+        dataRevision: *id008
+        engineVersion: *id009
+        queryHash: *id002
+        status: *id010
+        policy: *id011
+        evidence: *id012
+        reasons: *id013
+        operation:
+          const: claim
+        claim:
+          $ref: '#/components/schemas/ClaimResult'
+      required:
+      - requestId
+      - evaluationId
+      - snapshotId
+      - dataRevision
+      - engineVersion
+      - queryHash
+      - status
+      - policy
+      - evidence
+      - reasons
+      - operation
+      - claim
+    NextCloseEvaluationResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: *id005
+        evaluationId: *id006
+        snapshotId: *id007
+        dataRevision: *id008
+        engineVersion: *id009
+        queryHash: *id002
+        status: *id010
+        policy: *id011
+        evidence: *id012
+        reasons: *id013
+        operation:
+          const: next_close
+        scenario:
+          $ref: '#/components/schemas/ScenarioResult'
+      required:
+      - requestId
+      - evaluationId
+      - snapshotId
+      - dataRevision
+      - engineVersion
+      - queryHash
+      - status
+      - policy
+      - evidence
+      - reasons
+      - operation
+      - scenario
+    SensitivityEvaluationResponse:
+      description: Planned extension; the API answers 422 FEATURE_NOT_ENABLED.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: *id005
+        evaluationId: *id006
+        snapshotId: *id007
+        dataRevision: *id008
+        engineVersion: *id009
+        queryHash: *id002
+        status: *id010
+        policy: *id011
+        evidence: *id012
+        reasons: *id013
+        operation:
+          const: sensitivity
+        sensitivity:
+          $ref: '#/components/schemas/SensitivityResult'
+      required:
+      - requestId
+      - evaluationId
+      - snapshotId
+      - dataRevision
+      - engineVersion
+      - queryHash
+      - status
+      - policy
+      - evidence
+      - reasons
+      - operation
+      - sensitivity
+    ComparisonEvaluationResponse:
+      description: Planned extension; the API answers 422 FEATURE_NOT_ENABLED.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId: *id005
+        evaluationId: *id006
+        snapshotId: *id007
+        dataRevision: *id008
+        engineVersion: *id009
+        queryHash: *id002
+        status: *id010
+        policy: *id011
+        evidence: *id012
+        reasons: *id013
+        operation:
+          const: comparison
+        comparison:
+          $ref: '#/components/schemas/ComparisonResult'
+      required:
+      - requestId
+      - evaluationId
+      - snapshotId
+      - dataRevision
+      - engineVersion
+      - queryHash
+      - status
+      - policy
+      - evidence
+      - reasons
+      - operation
+      - comparison
+    EvaluationResponse:
+      oneOf:
+      - $ref: '#/components/schemas/QueryEvaluationResponse'
+      - $ref: '#/components/schemas/ClaimEvaluationResponse'
+      - $ref: '#/components/schemas/NextCloseEvaluationResponse'
+      - $ref: '#/components/schemas/SensitivityEvaluationResponse'
+      - $ref: '#/components/schemas/ComparisonEvaluationResponse'
+    InterpretRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        text:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - snapshotId
+      - text
+    InterpretResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        query:
+          anyOf:
+          - $ref: '#/components/schemas/Query'
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - proposed
+          - unsupported
+          - unavailable
+        explanation:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - requestId
+      - snapshotId
+      - query
+      - status
+      - explanation
+    AgentTurnRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        investigationId:
+          $ref: '#/components/schemas/Id'
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        history:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentHistoryItem'
+          minItems: 0
+          maxItems: 24
+          default: []
+          description: 'Extension: earlier turns of this conversation, oldest first (text only). Assistant turns end with a note of what they drew.'
+        onChart:
+          type: array
+          items:
+            type: string
+            minLength: 1
+            maxLength: 300
+          maxItems: 40
+          default: []
+          description: 'Extension: what is drawn on the chart now (the person''s drawings and the analyst''s own), one line each.'
+        fast:
+          type: boolean
+          default: false
+          description: 'Extension: a spoken turn; the provider is asked for the least thinking the model accepts, to answer sooner.'
+        selectedEvidenceId:
+          description: 'Extension: evidence the person is looking at, so "this crossing" resolves; ignored unless
+            it belongs to the bound snapshot.'
+          default: null
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+      required:
+      - investigationId
+      - expectedViewRevision
+      - snapshotId
+      - message
+    AgentToolTrace:
+      type: object
+      additionalProperties: false
+      properties:
+        tool:
+          type: string
+          enum:
+          - readSnapshot
+          - readEvidence
+          - evaluateRule
+          - evaluateNextClose
+          - proposeView
+        status:
+          type: string
+          enum:
+          - succeeded
+          - failed
+        evidenceIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 20
+        proposalId:
+          $ref: '#/components/schemas/Id'
+        input:
+          type: object
+          description: 'Extension: validated tool input exactly as the service ran it.'
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 1000
+          description: 'Extension: one-line result written by the service, never by the model.'
+        evaluationId:
+          description: 'Extension: stored evaluation the UI can show on the chart.'
+          $ref: '#/components/schemas/Id'
+        query:
+          description: 'Extension: the rule evaluateRule ran.'
+          $ref: '#/components/schemas/Query'
+      required:
+      - tool
+      - status
+      - evidenceIds
+    AgentDrawing:
+      description: 'Extension. One chart mark. Required fields depend on kind (line: price; zone: from, to; trend: fromBarId,
+        fromPrice, toBarId, toPrice; circle: barId, price|null, optional toBarId/low/high; path: points; box: fromBarId,
+        toBarId, low, high; arrow: barId, price, direction; highlight: fromBarId, toBarId; text: barId, price).'
+      type: object
+      required: [kind, label]
+      properties:
+        kind:
+          type: string
+          enum: [line, zone, trend, circle, path, box, arrow, highlight, text]
+        label:
+          type: string
+          maxLength: 80
+        tone:
+          type: string
+          enum: [bull, bear, neutral]
+        price:
+          oneOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        from:
+          $ref: '#/components/schemas/Decimal'
+        to:
+          $ref: '#/components/schemas/Decimal'
+        low:
+          $ref: '#/components/schemas/Decimal'
+        high:
+          $ref: '#/components/schemas/Decimal'
+        barId:
+          $ref: '#/components/schemas/Id'
+        toBarId:
+          $ref: '#/components/schemas/Id'
+        fromBarId:
+          $ref: '#/components/schemas/Id'
+        fromPrice:
+          $ref: '#/components/schemas/Decimal'
+        toPrice:
+          $ref: '#/components/schemas/Decimal'
+        direction:
+          type: string
+          enum: [up, down]
+        points:
+          type: array
+          maxItems: 12
+          items:
+            type: object
+            required: [barId, price]
+            properties:
+              barId:
+                $ref: '#/components/schemas/Id'
+              price:
+                $ref: '#/components/schemas/Decimal'
+        by:
+          type: string
+          enum: [agent]
+    AgentAction:
+      description: Extension. One chart change; the browser applies it (it never changes market data).
+      oneOf:
+      - type: object
+        required: [kind, symbol, interval]
+        properties:
+          kind: {const: series}
+          symbol: {type: [string, 'null']}
+          interval: {type: [string, 'null']}
+      - type: object
+        required: [kind, op, indicator, period, k]
+        properties:
+          kind: {const: indicator}
+          op: {type: string, enum: [add, remove]}
+          indicator: {type: string, enum: [sma, ema, bbands, rsi, volume]}
+          period: {type: [integer, 'null'], minimum: 2, maximum: 500}
+          k: {oneOf: [{$ref: '#/components/schemas/Decimal'}, {type: 'null'}]}
+      - type: object
+        required: [kind, to, bars, barId]
+        properties:
+          kind: {const: zoom}
+          to: {type: string, enum: [latest, all, bars, bar]}
+          bars: {type: [integer, 'null'], minimum: 5, maximum: 5000}
+          barId: {oneOf: [{$ref: '#/components/schemas/Id'}, {type: 'null'}]}
+      - type: object
+        required: [kind, price, label]
+        properties:
+          kind: {const: alert}
+          price: {$ref: '#/components/schemas/Decimal'}
+          label: {type: string, maxLength: 80}
+      - type: object
+        required: [kind, period, direction]
+        properties:
+          kind: {const: scan}
+          period: {type: [integer, 'null'], minimum: 2, maximum: 500}
+          direction: {type: string, enum: [up, down]}
+      - type: object
+        required: [kind, window, horizon]
+        properties:
+          kind: {const: echoes}
+          window: {type: [integer, 'null'], minimum: 10, maximum: 120}
+          horizon: {type: [integer, 'null'], minimum: 3, maximum: 120}
+    AgentTurnResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        viewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        status:
+          type: string
+          enum:
+          - answered
+          - unsupported
+          - unavailable
+        answer:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Model prose after fact-token substitution. On status unavailable it is the service's plain
+            failure message.
+        evidenceIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 20
+        toolTrace:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentToolTrace'
+          minItems: 0
+          maxItems: 3
+        needsOriginalView:
+          type: boolean
+        proposals:
+          description: Planned (F13). proposeView is never offered, so this is never sent today.
+          type: array
+          items:
+            $ref: '#/components/schemas/Proposal'
+          minItems: 0
+          maxItems: 3
+        drawings:
+          description: 'Extension: chart marks parsed from the answer''s @line/@zone/@trend/@circle/@box/@arrow/@highlight/@text
+            directives (at most 8). Bars are referenced by id; prices are decimal strings that passed the number check.
+            by: agent marks a drawing made by the person''s own agent through an Agent Pen link.'
+          type: array
+          maxItems: 8
+          items:
+            $ref: '#/components/schemas/AgentDrawing'
+        clearDrawings:
+          type: boolean
+          description: 'Extension: the analyst cleared the chart (@clear) before drawing; otherwise drawings are added.'
+        actions:
+          description: 'Extension: chart changes the person asked for, parsed from @show/@interval/@indicator/@zoom/@alert/@scan/@echoes
+            lines (at most 4, one series switch). The browser applies them and lists what changed.'
+          type: array
+          maxItems: 4
+          items:
+            $ref: '#/components/schemas/AgentAction'
+        turnId:
+          type: string
+          minLength: 1
+          maxLength: 64
+          description: 'Extension: stored turn id (trn_…).'
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        model:
+          type: string
+          minLength: 1
+          maxLength: 128
+          description: 'Extension: model id used for this turn.'
+        latencyMs:
+          type: integer
+          minimum: 0
+          description: 'Extension: wall time of the turn.'
+        toolLatencyMs:
+          type: array
+          items:
+            type: integer
+            minimum: 0
+          minItems: 0
+          maxItems: 3
+          description: 'Extension: per tool call, same order as toolTrace.'
+        facts:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fact'
+          minItems: 0
+          description: 'Extension: facts cited in the answer.'
+        numberCheck:
+          $ref: '#/components/schemas/NumberCheck'
+      required:
+      - requestId
+      - snapshotId
+      - viewRevision
+      - status
+      - answer
+      - evidenceIds
+      - toolTrace
+      - needsOriginalView
+      - turnId
+      - provider
+      - model
+      - latencyMs
+      - toolLatencyMs
+      - facts
+      - numberCheck
+      description: Provider failures, timeouts and refusals are a 200 with status unavailable, not an HTTP error.
+        Fields marked extension are implementation additions (2026-12-12).
+    ProposalRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        intent:
+          type: string
+          minLength: 1
+          maxLength: 1000
+      required:
+      - expectedViewRevision
+      - snapshotId
+      - intent
+    Proposal:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        investigationId:
+          $ref: '#/components/schemas/Id'
+        baseViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        proposedView:
+          $ref: '#/components/schemas/ViewDocument'
+        explanation:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        createdAt: *id001
+      required:
+      - id
+      - investigationId
+      - baseViewRevision
+      - snapshotId
+      - proposedView
+      - explanation
+      - createdAt
+    ProposalResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        proposal:
+          $ref: '#/components/schemas/Proposal'
+      required:
+      - requestId
+      - proposal
+    ApplyProposalRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - expectedViewRevision
+    ShareTarget:
+      oneOf:
+      - type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: snapshot
+          snapshotId:
+            $ref: '#/components/schemas/Id'
+        required:
+        - kind
+        - snapshotId
+      - description: 'Planned: 422 FEATURE_NOT_ENABLED.'
+        type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: investigation_version
+          investigationId:
+            $ref: '#/components/schemas/Id'
+          viewRevision:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        required:
+        - kind
+        - investigationId
+        - viewRevision
+      - description: 'Planned: 422 FEATURE_NOT_ENABLED.'
+        type: object
+        additionalProperties: false
+        properties:
+          kind:
+            const: briefing_version
+          briefingId:
+            $ref: '#/components/schemas/Id'
+          documentVersion:
+            type: integer
+            minimum: 0
+            maximum: 9007199254740991
+        required:
+        - kind
+        - briefingId
+        - documentVersion
+    ShareCreateRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          description: Accepted for compatibility; a snapshot is immutable, so nothing is guarded by it.
+        target:
+          $ref: '#/components/schemas/ShareTarget'
+        expiresInSeconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          default: 86400
+      required:
+      - target
+    ShareCreateResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        shareId:
+          $ref: '#/components/schemas/Id'
+        token:
+          type: string
+          minLength: 5
+          maxLength: 128
+          pattern: ^tsh_
+          description: Shown once; only its SHA-256 is stored.
+        url:
+          type: string
+          format: uri
+          description: '<origin>/s#<token>: the fragment never reaches servers or referrers.'
+        shareUrl:
+          type: string
+          format: uri
+          description: Same value as url.
+        target:
+          $ref: '#/components/schemas/ShareTarget'
+        expiresAt:
+          type: string
+          format: date-time
+      required:
+      - requestId
+      - shareId
+      - token
+      - url
+      - shareUrl
+      - target
+      - expiresAt
+    SessionResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        csrfToken:
+          type: string
+          minLength: 1
+          maxLength: 256
+        expiresAt: *id001
+      required:
+      - requestId
+      - csrfToken
+      - expiresAt
+    Error:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        error:
+          type: object
+          additionalProperties: false
+          properties:
+            code:
+              $ref: '#/components/schemas/ErrorCode'
+            message:
+              type: string
+              minLength: 1
+              maxLength: 1000
+            retryable:
+              type: boolean
+            currentViewRevision:
+              type: integer
+              minimum: 0
+              maximum: 9007199254740991
+            details:
+              type: array
+              items:
+                type: object
+                additionalProperties: false
+                properties:
+                  field:
+                    type: string
+                    minLength: 1
+                    maxLength: 128
+                  reason:
+                    type: string
+                    minLength: 1
+                    maxLength: 200
+                required:
+                - field
+                - reason
+              minItems: 0
+              maxItems: 20
+          required:
+          - code
+          - message
+          - retryable
+      required:
+      - requestId
+      - error
+    HealthResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - not_ready
+        version:
+          type: string
+          minLength: 1
+          maxLength: 64
+      required:
+      - status
+      - version
+    ErrorCode:
+      type: string
+      enum:
+      - INVALID_REQUEST
+      - AUTH_REQUIRED
+      - OPERATION_FORBIDDEN
+      - NOT_FOUND
+      - STALE_VIEW_REVISION
+      - STALE_DATA_REVISION
+      - UNSUPPORTED_OPERATION
+      - FEATURE_NOT_ENABLED
+      - RATE_LIMITED
+      - UPSTREAM_UNAVAILABLE
+      - INTERNAL
+      - AI_NOT_CONFIGURED
+      - AI_KEY_REJECTED
+      - AI_PROVIDER_ERROR
+      description: 'HTTP status per code: 400, 401, 403, 404, 409, 409, 422, 422, 429, 503, 500, 422, 422, 502.
+        The AI_* codes are implementation extensions (bring-your-own-key analyst).'
+    AgentHistoryItem:
+      type: object
+      additionalProperties: false
+      properties:
+        role:
+          type: string
+          enum:
+          - user
+          - assistant
+        text:
+          type: string
+          minLength: 1
+          maxLength: 4000
+      required:
+      - role
+      - text
+    Fact:
+      description: One engine-computed number (packages/engine facts.ts). Answers cite it as {{fact:<id>}}; the
+        service substitutes value verbatim.
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 64
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        value:
+          $ref: '#/components/schemas/Decimal'
+        unit:
+          type: string
+          minLength: 1
+          maxLength: 32
+        barIds:
+          type: array
+          items:
+            $ref: '#/components/schemas/Id'
+          minItems: 0
+          maxItems: 501
+      required:
+      - id
+      - label
+      - value
+      - unit
+      - barIds
+    NumberCheck:
+      description: 'Number firewall result: numeric literals in the answer compared (decimal equality) with this
+        turn''s tool results, the question and earlier facts. Unmatched literals are listed and flagged in the UI
+        as "not from the engine".'
+      type: object
+      additionalProperties: false
+      properties:
+        verified:
+          type: integer
+          minimum: 0
+        total:
+          type: integer
+          minimum: 0
+        unverified:
+          type: array
+          items:
+            type: string
+            minLength: 1
+          minItems: 0
+      required:
+      - verified
+      - total
+      - unverified
+    AgentTurnListItem:
+      type: object
+      additionalProperties: false
+      properties:
+        turnId:
+          type: string
+          minLength: 1
+          maxLength: 64
+        createdAt:
+          type: string
+          format: date-time
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+        response:
+          $ref: '#/components/schemas/AgentTurnResponse'
+      required:
+      - turnId
+      - createdAt
+      - message
+      - response
+    AgentTurnListResponse:
+      description: This session's last 20 turns for one investigation, oldest first.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        turns:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentTurnListItem'
+          minItems: 0
+          maxItems: 20
+      required:
+      - requestId
+      - turns
+    AiProvider:
+      type: string
+      enum:
+      - gemini
+      - anthropic
+      - openai
+    AiKeySource:
+      type: string
+      enum:
+      - own
+      - server
+      description: own = a key this session supplied (sealed server-side); server = the operator's shared key.
+    AiModelId:
+      type: string
+      pattern: ^[A-Za-z0-9][A-Za-z0-9._:/-]{0,127}$
+    AiApiKey:
+      type: string
+      minLength: 8
+      maxLength: 512
+      pattern: ^[\x21-\x7e]+$
+      description: Write-only. Trimmed, then sealed with AES-256-GCM; never returned or logged.
+    AiSettingsUpdate:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        model:
+          $ref: '#/components/schemas/AiModelId'
+        keySource:
+          $ref: '#/components/schemas/AiKeySource'
+          default: own
+        apiKey:
+          $ref: '#/components/schemas/AiApiKey'
+          description: Omit to keep the key already stored for this provider.
+      required:
+      - provider
+      - model
+    AiServerProvider:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        defaultModel:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+          - type: 'null'
+      required:
+      - provider
+      - defaultModel
+    AiSettingsView:
+      description: Never contains a key.
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          anyOf:
+          - $ref: '#/components/schemas/AiProvider'
+          - type: 'null'
+        model:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 128
+          - type: 'null'
+        keySource:
+          type: string
+          enum:
+          - own
+          - server
+          - none
+          description: none when no usable key exists (none stored, the stored one cannot be opened, or the shared
+            key was withdrawn).
+        keyHint:
+          description: '"…" plus the last 4 characters for keys of 12+ characters, otherwise "…"; never the key.'
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 16
+          - type: 'null'
+        serverProviders:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiServerProvider'
+          minItems: 0
+          maxItems: 3
+          description: Providers with an operator-supplied shared key (usable without your own).
+        updatedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+      required:
+      - provider
+      - model
+      - keySource
+      - keyHint
+      - serverProviders
+      - updatedAt
+    AiSettingsResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        settings:
+          $ref: '#/components/schemas/AiSettingsView'
+      required:
+      - requestId
+      - settings
+    AiModelsRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        keySource:
+          $ref: '#/components/schemas/AiKeySource'
+          default: own
+        apiKey:
+          $ref: '#/components/schemas/AiApiKey'
+          description: Omit to use the stored key. A key sent here is used for this call only and not stored.
+      required:
+      - provider
+    AiModelInfo:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          type: string
+          minLength: 1
+          maxLength: 128
+        label:
+          type: string
+          minLength: 1
+          maxLength: 200
+        recommended:
+          type: boolean
+      required:
+      - id
+      - label
+      - recommended
+    AiModelsResponse:
+      description: Listed live from the provider for this key; recommended is set only on an id the list contains,
+        and that entry is first.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        models:
+          type: array
+          items:
+            $ref: '#/components/schemas/AiModelInfo'
+          minItems: 0
+      required:
+      - requestId
+      - provider
+      - models
+    AiTestRequest:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        model:
+          $ref: '#/components/schemas/AiModelId'
+        keySource:
+          $ref: '#/components/schemas/AiKeySource'
+          default: own
+        apiKey:
+          $ref: '#/components/schemas/AiApiKey'
+          description: Omit to use the stored key; not stored.
+      required:
+      - provider
+      - model
+    AiTestResponse:
+      description: ok is true when the model called the test tool (or, for Anthropic, answered in text). Provider
+        failures are ok false with a key-free message.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        ok:
+          type: boolean
+        provider:
+          $ref: '#/components/schemas/AiProvider'
+        model:
+          type: string
+          minLength: 1
+          maxLength: 128
+        latencyMs:
+          type: integer
+          minimum: 0
+        message:
+          type: string
+          minLength: 1
+          maxLength: 500
+      required:
+      - requestId
+      - ok
+      - provider
+      - model
+      - latencyMs
+      - message
+    OutcomeHorizonSummary:
+      type: object
+      additionalProperties: false
+      properties:
+        bars:
+          type: integer
+          minimum: 1
+          maximum: 500
+        matches:
+          type: integer
+          minimum: 0
+        observed:
+          type: integer
+          minimum: 0
+        higher:
+          type: integer
+          minimum: 0
+        lower:
+          type: integer
+          minimum: 0
+        unchanged:
+          type: integer
+          minimum: 0
+        insufficient:
+          type: integer
+          minimum: 0
+        unavailable:
+          type: integer
+          minimum: 0
+        medianReturnPct:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        meanReturnPct:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+      required:
+      - bars
+      - matches
+      - observed
+      - higher
+      - lower
+      - unchanged
+      - insufficient
+      - unavailable
+      - medianReturnPct
+      - meanReturnPct
+    OutcomeReturn:
+      description: (C[t+h] − C[t]) / C[t] × 100. observed only when bar t+h is in the frozen snapshot and bars t+1..t+h
+        are eligible (and contiguous under require_covered_window). A nonpositive base is unavailable.
+      type: object
+      additionalProperties: false
+      properties:
+        bars:
+          type: integer
+          minimum: 1
+          maximum: 500
+        status:
+          type: string
+          enum:
+          - observed
+          - insufficient_data
+          - unavailable
+        toBarId:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        returnPct:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+      required:
+      - bars
+      - status
+      - toBarId
+      - returnPct
+    OutcomeEndpoint:
+      type: object
+      additionalProperties: false
+      properties:
+        evidenceId:
+          $ref: '#/components/schemas/Id'
+        endpointBarId:
+          $ref: '#/components/schemas/Id'
+        returns:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutcomeReturn'
+          minItems: 0
+      required:
+      - evidenceId
+      - endpointBarId
+      - returns
+    OutcomesResponse:
+      description: 'Implementation extension: what happened after each stored match of a query evaluation, computed
+        only from its frozen snapshot under its own policy. Observed history, never a forecast.'
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        evaluationId:
+          $ref: '#/components/schemas/Id'
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        engineVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        horizons:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutcomeHorizonSummary'
+          minItems: 0
+          maxItems: 5
+        endpoints:
+          type: array
+          items:
+            $ref: '#/components/schemas/OutcomeEndpoint'
+          minItems: 0
+          maxItems: 1000
+        note:
+          type: string
+          minLength: 0
+          maxLength: 300
+      required:
+      - requestId
+      - evaluationId
+      - snapshotId
+      - engineVersion
+      - horizons
+      - endpoints
+      - note
+    AgentBar:
+      type: object
+      additionalProperties: false
+      properties:
+        id:
+          $ref: '#/components/schemas/Id'
+        time:
+          type: string
+          minLength: 1
+          maxLength: 40
+          description: Opening instant (ISO 8601, UTC) or session date (YYYY-MM-DD), never converted.
+        open:
+          $ref: '#/components/schemas/Decimal'
+        high:
+          $ref: '#/components/schemas/Decimal'
+        low:
+          $ref: '#/components/schemas/Decimal'
+        close:
+          $ref: '#/components/schemas/Decimal'
+        volume:
+          anyOf:
+          - $ref: '#/components/schemas/NonnegativeDecimal'
+          - type: 'null'
+        phase:
+          type: string
+          enum:
+          - forming
+          - interval_ended
+          - unknown
+      required:
+      - id
+      - time
+      - open
+      - high
+      - low
+      - close
+      - volume
+      - phase
+    BollingerPoint:
+      type: object
+      additionalProperties: false
+      properties:
+        mid:
+          $ref: '#/components/schemas/Decimal'
+        upper:
+          $ref: '#/components/schemas/Decimal'
+        lower:
+          $ref: '#/components/schemas/Decimal'
+      required:
+      - mid
+      - upper
+      - lower
+    IndicatorOutput:
+      description: Computed only from the bars in the response. EMA is seeded with the SMA of the first N closes;
+        RSI is Wilder's; Bollinger bands use the population standard deviation.
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - sma
+          - ema
+          - rsi
+          - bbands
+        params:
+          type: object
+          additionalProperties: false
+          properties:
+            period:
+              type: integer
+              minimum: 2
+              maximum: 500
+            k:
+              $ref: '#/components/schemas/NonnegativeDecimal'
+          required:
+          - period
+        last:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - $ref: '#/components/schemas/BollingerPoint'
+          - type: 'null'
+        series:
+          type: array
+          items:
+            anyOf:
+            - $ref: '#/components/schemas/Decimal'
+            - $ref: '#/components/schemas/BollingerPoint'
+            - type: 'null'
+          minItems: 0
+          maxItems: 5000
+          description: One entry per returned bar; null during warm-up. Omitted in compact mode.
+      required:
+      - kind
+      - params
+      - last
+    ChartEvent:
+      type: object
+      additionalProperties: false
+      properties:
+        kind:
+          type: string
+          enum:
+          - sma_cross_up
+          - sma_cross_down
+        barId:
+          $ref: '#/components/schemas/Id'
+        barIndex:
+          type: integer
+          minimum: 0
+        barsAgo:
+          type: integer
+          minimum: 0
+        previousClose:
+          $ref: '#/components/schemas/Decimal'
+        previousSma:
+          $ref: '#/components/schemas/Decimal'
+        currentClose:
+          $ref: '#/components/schemas/Decimal'
+        currentSma:
+          $ref: '#/components/schemas/Decimal'
+      required:
+      - kind
+      - barId
+      - barIndex
+      - barsAgo
+      - previousClose
+      - previousSma
+      - currentClose
+      - currentSma
+    ChartFacts:
+      description: Engine facts (packages/engine facts.ts) over exactly the returned bars.
+      type: object
+      additionalProperties: false
+      properties:
+        barCount:
+          type: integer
+          minimum: 0
+        firstBarId:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        lastBarId:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+        last:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              barId:
+                $ref: '#/components/schemas/Id'
+              close:
+                $ref: '#/components/schemas/Decimal'
+              open:
+                $ref: '#/components/schemas/Decimal'
+              high:
+                $ref: '#/components/schemas/Decimal'
+              low:
+                $ref: '#/components/schemas/Decimal'
+              forming:
+                type: boolean
+            required:
+            - barId
+            - close
+            - open
+            - high
+            - low
+            - forming
+          - type: 'null'
+        lastSettled:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              barId:
+                $ref: '#/components/schemas/Id'
+              close:
+                $ref: '#/components/schemas/Decimal'
+            required:
+            - barId
+            - close
+          - type: 'null'
+        changeOverWindow:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              fromBarId:
+                $ref: '#/components/schemas/Id'
+              toBarId:
+                $ref: '#/components/schemas/Id'
+              change:
+                $ref: '#/components/schemas/Decimal'
+              changePct:
+                anyOf:
+                - $ref: '#/components/schemas/Decimal'
+                - type: 'null'
+            required:
+            - fromBarId
+            - toBarId
+            - change
+            - changePct
+          - type: 'null'
+        range:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              high:
+                $ref: '#/components/schemas/Decimal'
+              highBarId:
+                $ref: '#/components/schemas/Id'
+              low:
+                $ref: '#/components/schemas/Decimal'
+              lowBarId:
+                $ref: '#/components/schemas/Id'
+            required:
+            - high
+            - highBarId
+            - low
+            - lowBarId
+          - type: 'null'
+        sma:
+          type: object
+          additionalProperties: false
+          properties:
+            period:
+              type: integer
+              minimum: 2
+              maximum: 500
+            value:
+              anyOf:
+              - $ref: '#/components/schemas/Decimal'
+              - type: 'null'
+            gap:
+              anyOf:
+              - $ref: '#/components/schemas/Decimal'
+              - type: 'null'
+            gapPct:
+              anyOf:
+              - $ref: '#/components/schemas/Decimal'
+              - type: 'null'
+            position:
+              type: string
+              enum:
+              - above
+              - at
+              - below
+              - insufficient_data
+              - unavailable
+          required:
+          - period
+          - value
+          - gap
+          - gapPct
+          - position
+        rsi:
+          type: object
+          additionalProperties: false
+          properties:
+            period:
+              type: integer
+              minimum: 2
+              maximum: 100
+            value:
+              anyOf:
+              - $ref: '#/components/schemas/Decimal'
+              - type: 'null'
+          required:
+          - period
+          - value
+        nextClose:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              period:
+                type: integer
+                minimum: 2
+                maximum: 500
+              anchorBarId:
+                anyOf:
+                - $ref: '#/components/schemas/Id'
+                - type: 'null'
+              boundary:
+                anyOf:
+                - $ref: '#/components/schemas/Decimal'
+                - type: 'null'
+              priorPosition:
+                type: string
+                enum:
+                - above
+                - at
+                - below
+                - insufficient_data
+                - unavailable
+            required:
+            - period
+            - anchorBarId
+            - boundary
+            - priorPosition
+          - type: 'null'
+        events:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChartEvent'
+          minItems: 0
+          maxItems: 5
+        crossCounts:
+          type: object
+          additionalProperties: false
+          properties:
+            up:
+              type: integer
+              minimum: 0
+            down:
+              type: integer
+              minimum: 0
+            evaluated:
+              type: integer
+              minimum: 0
+            insufficient:
+              type: integer
+              minimum: 0
+          required:
+          - up
+          - down
+          - evaluated
+          - insufficient
+        ledger:
+          type: array
+          items:
+            $ref: '#/components/schemas/Fact'
+          minItems: 0
+      required:
+      - barCount
+      - firstBarId
+      - lastBarId
+      - last
+      - lastSettled
+      - changeOverWindow
+      - range
+      - sma
+      - rsi
+      - nextClose
+      - events
+      - crossCounts
+      - ledger
+    ChartSource:
+      type: object
+      additionalProperties: false
+      properties:
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 64
+        providerLabel:
+          type: string
+          minLength: 1
+          maxLength: 64
+        mode:
+          type: string
+          enum:
+          - live
+          - synthetic
+          - snapshot
+          description: synthetic = generated DEMO/USD series, not market data.
+        synthetic:
+          type: boolean
+        transport:
+          description: 'Feed state of the series. closed: nobody is watching it, so it is not updated (the default series still polls or reconciles every 10 minutes); updates resume when someone opens it. null for snapshots.'
+          anyOf:
+          - type: string
+            enum:
+            - connecting
+            - live
+            - reconnecting
+            - degraded
+            - closed
+          - type: 'null'
+        detail:
+          anyOf:
+          - type: string
+            minLength: 0
+            maxLength: 500
+          - type: 'null'
+        lastObservedAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        ageSeconds:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        capturedAt:
+          type: string
+          format: date-time
+          description: Snapshot descriptions only.
+      required:
+      - provider
+      - providerLabel
+      - mode
+      - synthetic
+      - transport
+      - detail
+      - lastObservedAt
+      - ageSeconds
+    ChartDescription:
+      description: 'Implementation extension (ADR-22): the chart people see, as exact engine facts. requestId is
+        present on HTTP responses and absent from MCP structuredContent.'
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        instrument:
+          type: object
+          additionalProperties: false
+          properties:
+            symbol:
+              type: string
+              minLength: 1
+              maxLength: 64
+            name:
+              type: string
+              minLength: 1
+              maxLength: 200
+            assetType:
+              type: string
+              minLength: 1
+              maxLength: 32
+            currency:
+              type: string
+              minLength: 1
+              maxLength: 12
+            venue:
+              anyOf:
+              - type: string
+                minLength: 1
+                maxLength: 64
+              - type: 'null'
+          required:
+          - symbol
+          - name
+          - assetType
+          - currency
+          - venue
+        interval:
+          type: string
+          minLength: 1
+          maxLength: 16
+        seriesKey:
+          $ref: '#/components/schemas/Id'
+        source:
+          $ref: '#/components/schemas/ChartSource'
+        asOf:
+          type: string
+          format: date-time
+        dataRevision:
+          $ref: '#/components/schemas/Id'
+        contentHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+          description: SHA-256 hex of canonical JSON {"bars","dataRevision","seriesKey"} over the bars exactly as
+            returned (keys sorted recursively, no whitespace).
+        barCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        bars:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentBar'
+          minItems: 0
+          maxItems: 5000
+          description: Omitted in compact mode.
+        indicators:
+          type: object
+          description: 'Keyed by indicator: sma20, ema50, rsi14; Bollinger bands use the facts ledger''s names, bb20
+            for k = 2 and bb20k2.5 otherwise, so indicators.bb20 matches ledger ids bb20.upper, bb20.mid and bb20.lower.'
+          additionalProperties:
+            $ref: '#/components/schemas/IndicatorOutput'
+        facts:
+          $ref: '#/components/schemas/ChartFacts'
+        summary:
+          type: string
+          minLength: 1
+          maxLength: 4000
+          description: Deterministic plain-language summary; no model involved.
+        snapshot:
+          description: Snapshot descriptions only.
+          type: object
+          additionalProperties: false
+          properties:
+            id:
+              $ref: '#/components/schemas/Id'
+            contentHash:
+              type: string
+              pattern: ^[a-f0-9]{64}$
+            capturedAt:
+              type: string
+              format: date-time
+            cutoffAt:
+              anyOf:
+              - type: string
+                format: date-time
+              - type: 'null'
+            barCount:
+              type: integer
+              minimum: 0
+              maximum: 5000
+            dataRevision:
+              $ref: '#/components/schemas/Id'
+            engineVersion:
+              type: string
+              minLength: 1
+              maxLength: 64
+            policy:
+              $ref: '#/components/schemas/Policy'
+          required:
+          - id
+          - contentHash
+          - capturedAt
+          - cutoffAt
+          - barCount
+          - dataRevision
+          - engineVersion
+          - policy
+        links:
+          type: object
+          additionalProperties: false
+          properties:
+            self:
+              type: string
+              minLength: 1
+              maxLength: 2000
+            text:
+              type: string
+              minLength: 1
+              maxLength: 2000
+            openapi:
+              type: string
+              minLength: 1
+              maxLength: 500
+            llms:
+              type: string
+              minLength: 1
+              maxLength: 500
+            mcp:
+              type: string
+              minLength: 1
+              maxLength: 500
+          required:
+          - self
+          - text
+          - openapi
+          - llms
+          - mcp
+        disclaimer:
+          type: string
+          minLength: 1
+          maxLength: 300
+      required:
+      - instrument
+      - interval
+      - seriesKey
+      - source
+      - asOf
+      - dataRevision
+      - contentHash
+      - barCount
+      - indicators
+      - facts
+      - summary
+      - links
+      - disclaimer
+    LoadedSeries:
+      type: object
+      additionalProperties: false
+      properties:
+        seriesKey:
+          $ref: '#/components/schemas/Id'
+        symbol:
+          type: string
+          minLength: 1
+          maxLength: 64
+        name:
+          type: string
+          minLength: 1
+          maxLength: 200
+        interval:
+          type: string
+          minLength: 1
+          maxLength: 16
+        provider:
+          type: string
+          minLength: 1
+          maxLength: 64
+        mode:
+          type: string
+          enum:
+          - live
+          - synthetic
+        synthetic:
+          type: boolean
+        assetType:
+          type: string
+          minLength: 1
+          maxLength: 32
+        currency:
+          type: string
+          minLength: 1
+          maxLength: 12
+        venue:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 64
+          - type: 'null'
+        transport:
+          anyOf:
+          - type: string
+            enum:
+            - connecting
+            - live
+            - reconnecting
+            - degraded
+            - closed
+          - type: 'null'
+        barCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        lastBarTime:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 40
+          - type: 'null'
+        chart:
+          type: string
+          format: uri
+      required:
+      - seriesKey
+      - symbol
+      - name
+      - interval
+      - provider
+      - mode
+      - synthetic
+      - assetType
+      - currency
+      - venue
+      - transport
+      - barCount
+      - lastBarTime
+      - chart
+    LoadedSeriesResponse:
+      description: Series loaded on this server now (the stress series is never listed).
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/LoadedSeries'
+          minItems: 0
+      required:
+      - requestId
+      - items
+    VerifyRequest:
+      description: RSI period 2..100; k is rejected for indicators other than bbands.
+      type: object
+      additionalProperties: false
+      properties:
+        indicator:
+          type: string
+          enum:
+          - sma
+          - ema
+          - rsi
+          - bbands
+        period:
+          type: integer
+          minimum: 2
+          maximum: 500
+        k:
+          $ref: '#/components/schemas/NonnegativeDecimal'
+          description: bbands only (default 2).
+      required:
+      - indicator
+      - period
+    VerifyResponse:
+      description: Bars whose OHLC differs from Twelve Data are excluded (inputMismatches), never passed. Upstream
+        problems are status unavailable (not cached); completed comparisons are cached per snapshot.
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        cached:
+          type: boolean
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        provider:
+          const: twelve_data
+        endpoint:
+          type: string
+          minLength: 1
+          maxLength: 32
+        indicator:
+          type: string
+          enum:
+          - sma
+          - ema
+          - rsi
+          - bbands
+        params:
+          type: object
+          additionalProperties: false
+          properties:
+            period:
+              type: integer
+              minimum: 2
+              maximum: 500
+            k:
+              $ref: '#/components/schemas/NonnegativeDecimal'
+          required:
+          - period
+        compared:
+          type: integer
+          minimum: 0
+        skippedNoData:
+          type: integer
+          minimum: 0
+        inputMismatches:
+          type: integer
+          minimum: 0
+        exactAtTheirPrecision:
+          type: integer
+          minimum: 0
+        withinHalfPercent:
+          type: integer
+          minimum: 0
+        withinLastDigit:
+          type: integer
+          minimum: 0
+        trailingExact:
+          type: integer
+          minimum: 0
+        decimalPlaces:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        maxAbsDiff:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        maxRelDiffPct:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        status:
+          type: string
+          enum:
+          - verified
+          - differences
+          - unavailable
+        message:
+          type: string
+          minLength: 1
+          maxLength: 1000
+        requestUrlWithoutKey:
+          type: string
+          format: uri
+        responseSha256:
+          anyOf:
+          - type: string
+            pattern: ^[a-f0-9]{64}$
+          - type: 'null'
+        verifiedAt:
+          type: string
+          format: date-time
+      required:
+      - requestId
+      - cached
+      - snapshotId
+      - provider
+      - endpoint
+      - indicator
+      - params
+      - compared
+      - skippedNoData
+      - inputMismatches
+      - exactAtTheirPrecision
+      - withinHalfPercent
+      - withinLastDigit
+      - trailingExact
+      - decimalPlaces
+      - maxAbsDiff
+      - maxRelDiffPct
+      - status
+      - message
+      - requestUrlWithoutKey
+      - responseSha256
+      - verifiedAt
+    ShareCreateFlatRequest:
+      description: Equivalent flat form accepted by the implementation.
+      type: object
+      additionalProperties: false
+      properties:
+        target:
+          const: snapshot
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        expiresInSeconds:
+          type: integer
+          minimum: 60
+          maximum: 604800
+          default: 86400
+        expectedViewRevision:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+      required:
+      - target
+      - snapshotId
+    ShareResolveResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        shareId:
+          $ref: '#/components/schemas/Id'
+        snapshotId:
+          $ref: '#/components/schemas/Id'
+        investigationTitle:
+          description: Pinned at share time; the investigation itself is not readable.
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 100
+          - type: 'null'
+        expiresAt:
+          type: string
+          format: date-time
+        capturedAt:
+          type: string
+          format: date-time
+        cutoffAt:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        dataRevision:
+          $ref: '#/components/schemas/Id'
+        contentHash:
+          type: string
+          pattern: ^[a-f0-9]{64}$
+        barCount:
+          type: integer
+          minimum: 0
+          maximum: 5000
+        engineVersion:
+          type: string
+          minLength: 1
+          maxLength: 64
+        series:
+          $ref: '#/components/schemas/SeriesIdentity'
+        readOnly:
+          const: true
+      required:
+      - requestId
+      - shareId
+      - snapshotId
+      - investigationTitle
+      - expiresAt
+      - capturedAt
+      - cutoffAt
+      - dataRevision
+      - contentHash
+      - barCount
+      - engineVersion
+      - series
+      - readOnly
+    SearchItem:
+      type: object
+      additionalProperties: false
+      properties:
+        symbol:
+          type: string
+          minLength: 1
+          maxLength: 32
+        name:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 120
+          - type: 'null'
+        exchange:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 64
+          - type: 'null'
+        micCode:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 16
+          - type: 'null'
+        country:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 64
+          - type: 'null'
+        currency:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 12
+          - type: 'null'
+        type:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 64
+          - type: 'null'
+        access:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              global:
+                anyOf:
+                - type: string
+                  minLength: 1
+                  maxLength: 64
+                - type: 'null'
+              plan:
+                anyOf:
+                - type: string
+                  minLength: 1
+                  maxLength: 64
+                - type: 'null'
+            required:
+            - global
+            - plan
+          - type: 'null'
+        streamed:
+          type: boolean
+          description: True only for curated symbols Trace streams.
+        seriesKey:
+          anyOf:
+          - $ref: '#/components/schemas/Id'
+          - type: 'null'
+      required:
+      - symbol
+      - name
+      - exchange
+      - micCode
+      - country
+      - currency
+      - type
+      - access
+      - streamed
+      - seriesKey
+    InstrumentSearchResponse:
+      description: 'Upstream failure is status unavailable with a reason, not an HTTP error. Other results are informational:
+        only curated symbols can be opened.'
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        query:
+          type: string
+          minLength: 1
+          maxLength: 40
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+        reason:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 500
+          - type: 'null'
+        note:
+          type: string
+          minLength: 1
+          maxLength: 300
+        items:
+          type: array
+          items:
+            $ref: '#/components/schemas/SearchItem'
+          minItems: 0
+          maxItems: 10
+      required:
+      - requestId
+      - query
+      - status
+      - reason
+      - note
+      - items
+    MarketQuoteResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        seriesKey:
+          $ref: '#/components/schemas/Id'
+        symbol:
+          type: string
+          minLength: 1
+          maxLength: 64
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+        reason:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 500
+          - type: 'null'
+        last:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        change:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        percentChange:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        previousClose:
+          anyOf:
+          - $ref: '#/components/schemas/Decimal'
+          - type: 'null'
+        fiftyTwoWeek:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              low:
+                $ref: '#/components/schemas/Decimal'
+              high:
+                $ref: '#/components/schemas/Decimal'
+            required:
+            - low
+            - high
+          - type: 'null'
+        day:
+          description: 'The provider''s current daily candle (exchange day; UTC day for crypto). Null when not reported.'
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              high:
+                $ref: '#/components/schemas/Decimal'
+              low:
+                $ref: '#/components/schemas/Decimal'
+              volume:
+                anyOf:
+                - $ref: '#/components/schemas/Decimal'
+                - type: 'null'
+            required:
+            - high
+            - low
+            - volume
+          - type: 'null'
+        isMarketOpen:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+        marketLabel:
+          type: string
+          minLength: 1
+          maxLength: 200
+          description: e.g. 'Crypto · 24/7', 'NASDAQ closed · opens in 50h 05m', 'Synthetic · not market data'.
+        asOf:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        source:
+          type: string
+          enum:
+          - twelve_data
+          - synthetic_fixture
+        synthetic:
+          type: boolean
+      required:
+      - requestId
+      - seriesKey
+      - symbol
+      - status
+      - reason
+      - last
+      - change
+      - percentChange
+      - previousClose
+      - fiftyTwoWeek
+      - day
+      - isMarketOpen
+      - marketLabel
+      - asOf
+      - source
+      - synthetic
+    CreditCounters:
+      description: Server-wide Twelve Data credit governor (one key, all sessions).
+      type: object
+      additionalProperties: false
+      properties:
+        perMinute:
+          type: object
+          additionalProperties: false
+          properties:
+            limit:
+              type: integer
+              minimum: 1
+            used:
+              type: integer
+              minimum: 0
+            remaining:
+              type: integer
+              minimum: 0
+            resetsAt:
+              type: string
+              format: date-time
+          required:
+          - limit
+          - used
+          - remaining
+          - resetsAt
+        perDay:
+          description: 'limit null: no daily cap (TRACE_TD_CREDITS_PER_DAY=0).'
+          type: object
+          additionalProperties: false
+          properties:
+            limit:
+              anyOf:
+              - type: integer
+                minimum: 1
+              - type: 'null'
+            used:
+              type: integer
+              minimum: 0
+            remaining:
+              anyOf:
+              - type: integer
+                minimum: 0
+              - type: 'null'
+            resetsAt:
+              type: string
+              format: date-time
+          required:
+          - limit
+          - used
+          - remaining
+          - resetsAt
+        blockedUntil:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+        providerRateLimited:
+          type: integer
+          minimum: 0
+        deniedLocally:
+          type: integer
+          minimum: 0
+        providerCreditsUsed:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+        providerCreditsLeft:
+          anyOf:
+          - type: integer
+            minimum: 0
+          - type: 'null'
+      required:
+      - perMinute
+      - perDay
+      - blockedUntil
+      - providerRateLimited
+      - deniedLocally
+      - providerCreditsUsed
+      - providerCreditsLeft
+    MarketUsageResponse:
+      type: object
+      additionalProperties: false
+      properties:
+        requestId:
+          $ref: '#/components/schemas/Id'
+        status:
+          type: string
+          enum:
+          - ok
+          - unavailable
+        reason:
+          anyOf:
+          - type: string
+            minLength: 1
+            maxLength: 500
+          - type: 'null'
+        provider:
+          anyOf:
+          - type: object
+            additionalProperties: false
+            properties:
+              currentUsage:
+                anyOf:
+                - type: integer
+                  minimum: 0
+                - type: 'null'
+              planLimit:
+                anyOf:
+                - type: integer
+                  minimum: 0
+                - type: 'null'
+              dailyUsage:
+                anyOf:
+                - type: integer
+                  minimum: 0
+                - type: 'null'
+              planDailyLimit:
+                anyOf:
+                - type: integer
+                  minimum: 0
+                - type: 'null'
+              planCategory:
+                anyOf:
+                - type: string
+                  minLength: 1
+                  maxLength: 32
+                - type: 'null'
+              asOf:
+                anyOf:
+                - type: string
+                  format: date-time
+                - type: 'null'
+            required:
+            - currentUsage
+            - planLimit
+            - dailyUsage
+            - planDailyLimit
+            - planCategory
+            - asOf
+          - type: 'null'
+        governor:
+          anyOf:
+          - $ref: '#/components/schemas/CreditCounters'
+          - type: 'null'
+      required:
+      - requestId
+      - status
+      - reason
+      - provider
+      - governor
+    JsonRpcRequest:
+      type: object
+      description: 'One JSON-RPC 2.0 message per POST (batches are rejected). Methods: initialize, ping, tools/list,
+        tools/call. A message without id is a notification and answers 202 with no body.'
+      properties:
+        jsonrpc:
+          const: '2.0'
+        id:
+          type:
+          - string
+          - integer
+        method:
+          type: string
+        params:
+          type: object
+      required:
+      - jsonrpc
+      - method
+    JsonRpcResponse:
+      type: object
+      description: result, or error with a JSON-RPC code (-32700 parse, -32600 invalid request, -32601 method not
+        found, -32602 invalid params, -32000 server error). A tool failure is a result with isError true and a text
+        message the model can read.
+      properties:
+        jsonrpc:
+          const: '2.0'
+        id:
+          type:
+          - string
+          - integer
+          - 'null'
+        result:
+          type: object
+        error:
+          type: object
+          properties:
+            code:
+              type: integer
+            message:
+              type: string
+          required:
+          - code
+          - message
+      required:
+      - jsonrpc
+      - id
+tags:
+- name: Core
+- name: Market
+- name: AI
+- name: Agent
+- name: Sharing
+- name: Extensions

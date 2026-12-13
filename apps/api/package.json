@@ -1,0 +1,30 @@
+{
+  "name": "@trace/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "build": "node build.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.20.0",
+    "@fastify/cookie": "^11.1.5",
+    "@fastify/static": "^11.0.0",
+    "@fastify/websocket": "^11.3.8",
+    "@google/genai": "^3.9.0",
+    "@trace/contracts": "0.1.0",
+    "@trace/engine": "0.1.0",
+    "better-sqlite3": "^12.11.1",
+    "decimal.js": "^10.6.0",
+    "fastify": "^5.12.9",
+    "openai": "^7.74.0",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/better-sqlite3": "^9.6.0",
+    "@types/ws": "^8.18.1",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15"
+  }
+}

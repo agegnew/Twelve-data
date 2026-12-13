@@ -1,0 +1,29 @@
+{
+  "expectedViewRevision": 2,
+  "seriesKey": "ser_demo_1m",
+  "requestedDataRevision": "drv_demo_0001",
+  "allowNewerRevision": false,
+  "context": {
+    "visibleRange": {
+      "fromBarId": "bar_001",
+      "toBarId": "bar_021"
+    },
+    "selectedRange": {
+      "fromBarId": "bar_021",
+      "toBarId": "bar_021"
+    },
+    "searchRange": {
+      "fromBarId": "bar_021",
+      "toBarId": "bar_021"
+    },
+    "warmupRange": {
+      "fromBarId": "bar_001",
+      "toBarId": "bar_020"
+    }
+  },
+  "policy": {
+    "barPolicy": "ended_provider_reconciled",
+    "gapPolicy": "require_covered_window"
+  },
+  "cutoffAt": "2026-01-01T00:21:00Z"
+}

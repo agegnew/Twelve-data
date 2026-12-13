@@ -1,0 +1,13 @@
+sequenceDiagram
+  participant U as Workspace
+  participant S as Snapshot service
+  participant E as Engine
+  participant A as Agent consumer
+  U->>S: Capture view and requested data revision
+  S-->>U: Acknowledged immutable snapshot
+  U->>S: Evaluate typed query
+  S->>E: Frozen bars, scope, policy
+  E-->>S: Results and evidence
+  S-->>U: Snapshot-bound evaluation
+  A->>S: Read or evaluate same snapshot
+  S-->>A: Same deterministic facts

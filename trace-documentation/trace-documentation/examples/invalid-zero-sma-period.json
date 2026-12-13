@@ -1,0 +1,15 @@
+{
+  "kind": "query",
+  "query": {
+    "kind": "sma_cross",
+    "period": 0,
+    "direction": "up"
+  },
+  "scope": {
+    "fromBarId": "bar_021",
+    "toBarId": "bar_021"
+  },
+  "barPolicy": "ended_provider_reconciled",
+  "gapPolicy": "require_covered_window",
+  "limit": 100
+}

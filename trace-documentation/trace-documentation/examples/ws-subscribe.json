@@ -1,0 +1,10 @@
+{
+  "protocolVersion": 1,
+  "requestId": "req_subscribe_001",
+  "type": "subscribe",
+  "payload": {
+    "seriesKeys": [
+      "ser_demo_1m"
+    ]
+  }
+}

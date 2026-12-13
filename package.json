@@ -1,0 +1,31 @@
+{
+  "name": "trace",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Trace: market investigations people and agents can inspect together",
+  "type": "module",
+  "engines": {
+    "node": ">=22.12"
+  },
+  "workspaces": [
+    "packages/contracts",
+    "packages/engine",
+    "apps/api",
+    "apps/web"
+  ],
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "typecheck": "tsc -p packages/contracts --noEmit && tsc -p packages/engine --noEmit && tsc -p packages/chart --noEmit && tsc -p apps/api --noEmit && tsc -p apps/web --noEmit",
+    "lint": "npm run typecheck",
+    "test": "vitest run",
+    "build": "npm run build -w @trace/web && npm run build -w @trace/api",
+    "db:migrate": "node apps/api/dist/migrate.mjs",
+    "db:backup": "node apps/api/dist/backup.mjs",
+    "start": "node apps/api/dist/server.mjs"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="color-scheme" content="dark" />
+    <meta name="description" content="trace. chart lab: a dependency-free live candlestick chart on the Twelve Data feed, with a chaos panel." />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <title>trace. chart lab</title>
+  </head>
+  <body>
+    <div class="lab">
+      <header class="bar">
+        <a class="brand" href="/">trace<span>.</span></a>
+        <span class="tag">chart lab</span>
+        <select id="symbol" aria-label="Instrument"></select>
+        <div class="seg" id="tf" role="group" aria-label="Timeframe"></div>
+        <div class="seg" role="group" aria-label="Tools">
+          <button id="echoes" type="button" title="Past moments shaped like now, and what followed">Echoes</button>
+          <button id="measure" type="button" title="Drag to measure a range (or Shift+drag)">Measure</button>
+          <button id="ind" type="button" title="SMA 20 + RSI 14">Indicators</button>
+        </div>
+        <div class="spacer"></div>
+        <a class="link" href="/embed/" title="The same chart from one script tag, no build step">Script-tag embed</a>
+        <a class="link" href="/" title="Trace, the full product, running on this chart">Trace app</a>
+        <span id="feed" class="feed">connecting…</span>
+      </header>
+      <main class="body">
+        <section class="chart-wrap"><div id="chart" class="chart"></div></section>
+        <aside class="panel">
+          <div class="card">
+            <h2>Break the feed <small>it should not break the chart</small></h2>
+            <div class="grid">
+              <button data-chaos="drop" type="button">Drop connection</button>
+              <button data-chaos="dupes" type="button">Duplicate burst</button>
+              <button data-chaos="hole" type="button">Gap + late, shuffled fill</button>
+              <button data-chaos="bad" type="button">Malformed events</button>
+              <button data-chaos="storm" type="button">Tick storm ×1000/s</button>
+              <button data-chaos="resize" type="button">Squeeze to phone width</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Data quality <small>what the chart saw</small></h2>
+            <dl id="quality" class="kv"></dl>
+          </div>
+          <div class="card">
+            <h2>Rendering <small>updates are coalesced per frame</small></h2>
+            <dl id="render" class="kv"></dl>
+          </div>
+          <div class="card">
+            <h2>Lifecycle <small>destroy() must leave nothing</small></h2>
+            <div class="grid two">
+              <button id="destroy" type="button">Destroy chart</button>
+              <button id="recreate" type="button" disabled>Create again</button>
+            </div>
+            <table id="leaks" class="leaks"></table>
+          </div>
+          <div class="card">
+            <h2>View</h2>
+            <div class="grid">
+              <button id="gaps" type="button">Gaps: shown</button>
+              <button id="tz" type="button">Time: local</button>
+              <button id="theme" type="button">Theme: dark</button>
+              <button id="fit" type="button">Fit all</button>
+            </div>
+          </div>
+          <div class="card">
+            <h2>Event log</h2>
+            <ol id="log" class="log"></ol>
+          </div>
+        </aside>
+      </main>
+    </div>
+    <script type="module" src="/src/lab/main.ts"></script>
+  </body>
+</html>
