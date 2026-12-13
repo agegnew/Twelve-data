@@ -57,12 +57,16 @@ export class SeriesStore {
     this.emit({ kind: 'reset' });
   }
 
+  /** When this browser last applied new prices (a provider may stamp its prices only to the minute). */
+  lastUpdateAt = 0;
+
   /** Returns false when the delta does not chain from our revision; the caller must request a resync. */
   applyDelta(base: string, next: string, upserts: Bar[], removed: string[]): boolean {
     if (this.pendingResync || base !== this.revision) {
       this.pendingResync = true;
       return false;
     }
+    if (upserts.length) this.lastUpdateAt = Date.now();
     let structural = removed.length > 0;
     const ids: string[] = [];
     for (const bar of upserts) {

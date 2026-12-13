@@ -87,6 +87,12 @@ function useUsage(): Usage | null {
 
 const btn = 'flex h-7 items-center gap-1.5 rounded px-2 text-ink-300 hover:bg-ink-800 hover:text-ink-100';
 
+/** The later of the provider's observation time and the moment this browser last received prices. */
+function freshest(observed: string | null, receivedMs: number): string | null {
+  const o = observed ? Date.parse(observed) : 0;
+  return Math.max(o, receivedMs) > 0 ? new Date(Math.max(o, receivedMs)).toISOString() : null;
+}
+
 /** Thin footer with the plain facts about the data on screen: transport, freshness, bars, revision and credits. */
 export function StatusBar() {
   const streamState = useWorkspace((s) => s.streamState);
@@ -130,7 +136,7 @@ export function StatusBar() {
         <span className="truncate" role="status" title={status?.detail ?? undefined}>
           {wording}
         </span>
-        {streamState === 'open' && status && <span className="num shrink-0">· updated {ago(status.lastObservationAt, now)}</span>}
+        {streamState === 'open' && status && <span className="num shrink-0">· updated {ago(freshest(status.lastObservationAt, store?.lastUpdateAt ?? 0), now)}</span>}
       </span>
       <span className="num" title={revision ? `Data revision ${revision}` : undefined}>
         {pinned ? `${count(bars, 'bar')} · snapshot` : count(bars, 'bar')}

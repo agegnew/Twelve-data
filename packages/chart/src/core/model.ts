@@ -1093,13 +1093,20 @@ export class ChartModel {
     p.rect(0, y, this.width, TIME_AXIS_H, T.background);
     p.line(0, y, this.width, y, T.border, 1, undefined, true);
     let lastX = -Infinity;
+    this.timeLabelSpans = [];
     for (const t of ticks) {
       const x = this.xOfTime(t.time);
       if (x < 20 || x > plotW - 20 || x - lastX < 56) continue;
       lastX = x;
-      p.text(x, y + TIME_AXIS_H / 2, t.label, `${t.major ? '600 ' : ''}11px ${T.font}`, t.major ? T.text : T.muted, { align: 'center', base: 'middle' });
+      const font = `${t.major ? '600 ' : ''}11px ${T.font}`;
+      const half = this.measure(t.label, font) / 2 + 3;
+      this.timeLabelSpans.push([x - half, x + half]);
+      p.text(x, y + TIME_AXIS_H / 2, t.label, font, t.major ? T.text : T.muted, { align: 'center', base: 'middle' });
     }
   }
+
+  /** Where the time axis labels sit (x ranges), so the crosshair label can hide the ones it touches, whole. */
+  private timeLabelSpans: Array<[number, number]> = [];
 
   // ---------------------------------------------------------------------------------------------- overlay layer
 
@@ -1162,6 +1169,11 @@ export class ChartModel {
       const tl = formatCrosshair(ch.time, v.intervalMs, this.tz);
       const tw = this.measure(tl, font) + 14;
       const tx = Math.max(0, Math.min(plotW - tw, ch.x - tw / 2));
+      // Hide, whole, every axis label the crosshair label touches, so none peeks out half-covered.
+      let mx0 = tx, mx1 = tx + tw;
+      for (const [a, b] of this.timeLabelSpans) if (b > tx - 4 && a < tx + tw + 4) { mx0 = Math.min(mx0, a); mx1 = Math.max(mx1, b); }
+      mx0 = Math.max(0, mx0 - 2); mx1 = Math.min(plotW, mx1 + 2);
+      p.rect(mx0, plotH + 1, mx1 - mx0, TIME_AXIS_H - 2, T.background === 'transparent' ? (T.axisBg ?? T.surface) : T.background);
       p.rect(tx, plotH + 2, tw, TIME_AXIS_H - 4, T.labelBg, undefined, undefined, 2);
       p.text(tx + tw / 2, plotH + TIME_AXIS_H / 2, tl, font, T.labelText, { align: 'center', base: 'middle' });
     }

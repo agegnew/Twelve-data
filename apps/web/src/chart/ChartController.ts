@@ -218,7 +218,7 @@ export class ChartController {
   constructor(private readonly el: HTMLElement) {
     this.chart = createChart(el, {
       // Transparent: the card's own gradient shows through; labels over the data get an opaque backdrop.
-      theme: { background: 'transparent', surface: '#12161c', text: C.text, muted: C.ink400, grid: C.grid, border: C.border, up: C.rise, down: C.fall, accent: C.mark, font: FONT },
+      theme: { background: 'transparent', surface: '#12161c', axisBg: '#0d0f15', text: C.text, muted: C.ink400, grid: C.grid, border: C.border, up: C.rise, down: C.fall, accent: C.mark, font: FONT },
       // Trace shows its own legend (CrosshairLegend) and feed status (quote and stage status).
       legend: false,
       status: false,

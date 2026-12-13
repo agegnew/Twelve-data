@@ -5,6 +5,8 @@ export interface Theme {
   background: string;
   /** Backdrop of labels drawn over the data (must be opaque-ish even when the background is transparent). */
   surface: string;
+  /** Colour behind the time axis when `background` is transparent (defaults to `surface`). */
+  axisBg?: string;
   text: string;
   muted: string;
   grid: string;

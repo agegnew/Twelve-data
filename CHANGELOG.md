@@ -16,7 +16,10 @@
   - the number can be given in the chat (Settings is optional);
   - calls speak in Trace's voice (Fish Audio) and answer up to three spoken questions.
 - The workspace is one screen: the page never scrolls, only the panels do. The sidebar compacts on short screens.
-- The last-price tag hides the axis labels it would cover.
+- The last-price tag hides the axis labels it would cover; the crosshair's time label hides, whole, the time labels it touches.
+- `/embed/` works on a site with a strict Content-Security-Policy: the build moves the example's code into `example.js`.
+- The status bar's "updated" counts from the last prices received (Twelve Data stamps its stream to the minute).
+- Asked for a call with no number saved, Trace sets the call up and shows the number field under the answer.
 
 ## Before the event (up to 12 December 2026)
 
