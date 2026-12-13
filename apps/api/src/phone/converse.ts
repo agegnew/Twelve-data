@@ -32,6 +32,9 @@ export function speakableAnswer(text: string): string {
     .slice(0, 500);
 }
 
+/** Fast models for spoken answers, per provider (the person's own key; their chosen model is the fallback). */
+const PHONE_MODEL: Partial<Record<string, string>> = { anthropic: 'claude-haiku-5-5', gemini: 'gemini-3.5-flash-lite' };
+
 export function phoneAnswerer(s: Services): { answer: AnswerFn; canAnswer: CanAnswerFn } {
   const canAnswer: CanAnswerFn = (owner) => {
     try {
@@ -54,11 +57,24 @@ export function phoneAnswerer(s: Services): { answer: AnswerFn; canAnswer: CanAn
       }
       const [first, ...rest] = turns;
       const history: HistoryTurn[] = rest.map((t: PhoneTurn) => ({ role: t.role, text: t.text }));
-      const conversation = providerAdapter(ai.provider).startConversation({ apiKey: ai.apiKey, model: ai.model, history, userMessage: question, timeoutMs, maxRetries: 0, fast: true });
-      const result = await conversation.step({ system: systemPrompt(first?.text ?? '', facts), tools: agentTools(false), toolChoice: 'none', signal: AbortSignal.timeout(timeoutMs) });
-      if (result.refused) return null;
-      const text = speakableAnswer(result.text);
-      return text || null;
+      const deadline = Date.now() + timeoutMs;
+      const ask = async (model: string) => {
+        const left = Math.max(1000, deadline - Date.now());
+        const conversation = providerAdapter(ai.provider).startConversation({ apiKey: ai.apiKey, model, history, userMessage: question, timeoutMs: left, maxRetries: 0, fast: true });
+        const result = await conversation.step({ system: systemPrompt(first?.text ?? '', facts), tools: agentTools(false), toolChoice: 'none', signal: AbortSignal.timeout(left) });
+        return result.refused ? null : speakableAnswer(result.text) || null;
+      };
+      // A phone answer is one or two spoken sentences: the provider's fast model answers it in a fraction of the time
+      // (on the person's own key). If that model is refused, their chosen model answers instead.
+      const quick = PHONE_MODEL[ai.provider];
+      if (quick && quick !== ai.model) {
+        try {
+          return await ask(quick);
+        } catch (err) {
+          if (Date.now() >= deadline - 1500 || (err as { name?: string })?.name === 'TimeoutError') return null;
+        }
+      }
+      return await ask(ai.model);
     } catch {
       return null;
     }

@@ -125,7 +125,7 @@ export async function buildApp(config: Config, opts: BuildOptions = {}): Promise
   // question (phone/callScript.ts). Locally (Twilio cannot reach localhost) the script travels inline.
   const answerer = phoneAnswerer(services);
   const scripts = CallScripts.usable(config.publicOrigin)
-    ? new CallScripts(config.publicOrigin, config.voice.apiKey ? (text, ms) => fishSpeechBuffer(config.voice, text, ms, opts.voiceFetch ?? fetch) : null, answerer.answer, answerer.canAnswer)
+    ? new CallScripts(config.publicOrigin, config.voice.apiKey ? (text, ms) => fishSpeechBuffer(config.voice, text, ms, opts.voiceFetch ?? fetch) : null, answerer.answer, answerer.canAnswer, Date.now, (msg, data) => app.log.info(data ?? {}, msg))
     : null;
   const phone = new PhoneService(db, market, config.phone, app.log, { ...(opts.phoneFetch ? { fetch: opts.phoneFetch } : {}), ...(scripts ? { scripts } : {}) });
   if (opts.startFeeds !== false) phone.start();

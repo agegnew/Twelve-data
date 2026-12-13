@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { extractActions } from '../src/ai/chartActions.ts';
 import { addPhoneReferences } from '../src/ai/agent.ts';
 import { applyNumberFirewall, ReferenceNumbers } from '../src/ai/numberFirewall.ts';
-import { CallScripts, MAX_QUESTIONS, SCRIPT_TTL_MS } from '../src/phone/callScript.ts';
+import { CallScripts, HOLD_MS, SCRIPT_TTL_MS, splitForVoice } from '../src/phone/callScript.ts';
 import { speakableAnswer } from '../src/phone/converse.ts';
 import { placeCall } from '../src/phone/twilio.ts';
 
@@ -47,6 +47,8 @@ describe('placeCall', () => {
 describe('CallScripts', () => {
   const mp3 = Buffer.from('ID3fake');
   const tokenOf = (url: string) => url.split('/').pop()!;
+  const answerer = (text: string | null) =>
+    vi.fn(async (_o: string, _s: string | null, _q: string, _h: ReadonlyArray<{ role: string }>, _ms: number) => text);
 
   it('only uses a public https origin', () => {
     expect(CallScripts.usable('https://trace.42studio.fit')).toBe(true);
@@ -54,39 +56,77 @@ describe('CallScripts', () => {
     expect(CallScripts.usable('https://localhost:5173')).toBe(false);
   });
 
-  it("plays Trace's voice, listens, answers through a redirect, and says goodbye after the last question", async () => {
+  it('splits an answer so the first sentence plays while the rest is voiced', () => {
+    expect(splitForVoice('Price is at 1.08 now. It has been flat. Anything else?')).toEqual(['Price is at 1.08 now.', 'It has been flat. Anything else?']);
+    expect(splitForVoice('Flat. Anything else?')).toEqual(['Flat. Anything else?']);
+  });
+
+  it("speaks only in Trace's voice: opening, 'let me check', the answer in parts, and listens again", async () => {
     const speak = vi.fn(async (_text: string, _ms: number) => mp3);
-    const answer = vi.fn(async (_o: string, _s: string | null, q: string, _h: ReadonlyArray<{ role: string }>, _ms: number) => `You asked: ${q}.`);
+    const answer = answerer('BTC is at 47,600, just above support. Sellers have been in control for an hour.');
     const s = new CallScripts('https://trace.test', speak, answer, () => true);
-    const url = await s.open('ses_1', 'k1', ['EUR/USD rose above 1.08.']);
-    const t = tokenOf(url);
+    const t = tokenOf(await s.open('ses_1', 'k1', ['Bitcoin fell below 47,650.']));
     const start = (await s.start(t))!;
     expect(start).toContain(`<Play>https://trace.test/api/v1/phone/call/${t}/audio/open</Play>`);
     expect(start).toContain('<Gather input="speech"');
-    expect(start).toContain(`/api/v1/phone/call/${t}/reply`);
-    expect(speak.mock.calls[0]![0]).toContain('EUR/USD rose above 1.08. Anything you want to know');
-    expect(s.audio(t, 'open')).toBe(mp3);
+    expect(speak.mock.calls[0]![0]).toContain('Bitcoin fell below 47,650. Anything you want to know');
 
-    for (let i = 1; i <= MAX_QUESTIONS; i++) {
-      // The webhook answers at once ("let me check" and a redirect); the spoken answer comes from next().
-      const r = (await s.reply(t, `question ${i}`))!;
-      expect(r).toContain(`/audio/wait</Play>`);
-      expect(r).toContain(`<Redirect method="POST">https://trace.test/api/v1/phone/call/${t}/next/a${i - 1}</Redirect>`);
-      const n = (await s.next(t, `a${i - 1}`))!;
-      expect(n).toContain(`/audio/a${i - 1}</Play>`);
-      expect(n.includes('<Gather')).toBe(i < MAX_QUESTIONS);
-    }
-    // The model saw the conversation so far (opening, then the earlier questions and answers).
-    expect(answer.mock.calls[2]![3].map((x) => x.role)).toEqual(['assistant', 'user', 'assistant', 'user', 'assistant']);
-    expect(await s.next(t, 'a99')).toBeNull();
+    const r = (await s.reply(t, 'where is support'))!;
+    expect(r).toContain('/audio/wait</Play>');
+    expect(r).toContain(`<Redirect method="POST">https://trace.test/api/v1/phone/call/${t}/next/a0/0</Redirect>`);
+    const p0 = (await s.next(t, 'a0', 0))!;
+    expect(p0).toContain('/audio/a0.0</Play>');
+    expect(p0).toContain('/next/a0/1</Redirect>');
+    expect(p0).not.toContain('<Gather');
+    const p1 = (await s.next(t, 'a0', 1))!;
+    expect(p1).toContain('/audio/a0.1</Play>');
+    expect(p1).toContain('<Gather');
+    for (const xml of [start, r, p0, p1]) expect(xml).not.toContain('<Say');
+    expect(speak.mock.calls.map((c) => c[0])).toContain('Sellers have been in control for an hour. Anything else?');
   });
 
-  it("falls back to Twilio's neural voice, and does not listen when the person has no AI set up", async () => {
-    const s = new CallScripts('https://trace.test', null, vi.fn(), () => false);
-    const t = tokenOf(await s.open('ses_1', null, ['Reminder: check gold & silver.']));
-    const start = (await s.start(t))!;
-    expect(start).toContain('<Say voice="Polly.Joanna-Neural">Reminder: check gold &amp; silver. Bye for now.</Say>');
-    expect(start).not.toContain('<Gather');
+  it("says sorry in Trace's voice when the model cannot answer", async () => {
+    const s = new CallScripts('https://trace.test', vi.fn(async () => mp3), answerer(null), () => true);
+    const t = tokenOf(await s.open('ses_1', null, ['Hi.']));
+    await s.start(t);
+    await s.reply(t, 'what now');
+    const n = (await s.next(t, 'a0', 0))!;
+    expect(n).toContain('/audio/sorry</Play>');
+    expect(n).not.toContain('<Say');
+  });
+
+  it('holds in silence while the voice is still being made, instead of switching voices', async () => {
+    vi.useFakeTimers();
+    try {
+      let finish: (b: Buffer) => void = () => {};
+      const speak = vi.fn((text: string) => (text.startsWith('Hi.') ? new Promise<Buffer>((r) => (finish = r)) : Promise.resolve(mp3)));
+      const s = new CallScripts('https://trace.test', speak, answerer('ok.'), () => true);
+      const t = tokenOf(await s.open('ses_1', null, ['Hi.']));
+      const first = s.start(t);
+      await vi.advanceTimersByTimeAsync(HOLD_MS + 10);
+      const held = (await first)!;
+      expect(held).toContain(`<Pause length="1"/><Redirect method="POST">https://trace.test/api/v1/phone/call/${t}</Redirect>`);
+      expect(held).not.toContain('<Say');
+      finish(mp3);
+      const again = (await s.start(t))!;
+      expect(again).toContain('/audio/open</Play>');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("uses Twilio's voice only without Fish Audio, and only for the opening when Fish failed it twice", async () => {
+    const noFish = new CallScripts('https://trace.test', null, vi.fn(), () => false);
+    const t1 = tokenOf(await noFish.open('ses_1', null, ['Reminder: check gold & silver.']));
+    expect(await noFish.start(t1)).toContain('<Say voice="Polly.Joanna-Neural">Reminder: check gold &amp; silver. Bye for now.</Say>');
+
+    const failing = vi.fn(async () => null);
+    const s = new CallScripts('https://trace.test', failing, vi.fn(), () => false);
+    const t2 = tokenOf(await s.open('ses_1', null, ['Hi.']));
+    expect(await s.start(t2)).toContain('<Redirect'); // first failure: render again and hold
+    const last = (await s.start(t2))!;
+    expect(last).toContain('<Say voice="Polly.Joanna-Neural">Hi. Bye for now.</Say>');
+    expect(failing).toHaveBeenCalledTimes(2);
   });
 
   it('forgets a call after its time to live', async () => {
